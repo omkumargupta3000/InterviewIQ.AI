@@ -1,6 +1,6 @@
 # InterviewIQ.AI
 
-React/Vite mock interview frontend; Express and MongoDB API. Google sign-in via Firebase, optional resume PDF text extraction, LLM-generated questions, browser text-to-speech and speech transcription, feedback reports, and optional Razorpay test-mode credit purchases. The avatar video is prerecorded; feedback scores are based on the answer transcript, not biometric or audio analysis.
+React/Vite mock interview frontend; Express and MongoDB API. Google sign-in via Firebase, optional resume PDF text extraction, LLM-generated questions, browser text-to-speech and speech transcription, feedback reports, and optional Razorpay test-mode credit purchases. The avatar video is prerecorded; feedback scores are based on the answer transcript, not biometric or audio analysis. Explicit non-answers bypass the model and score zero; off-topic or wholly incorrect model classifications also score zero. Correctness caps the overall score, so fluent but wrong answers cannot earn high marks. Per-question scores appear beside feedback.
 
 ## Run locally
 

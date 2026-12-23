@@ -87,8 +87,8 @@ test("AI output shape checked and score computed from bounded fields",()=>{
   assert.throws(()=>parseQuestions("Four?\nThree?\nTwo?\nOne?"));
   const questions=parseQuestions("One?\nTwo?\nThree?\nFour?\nFive?");
   assert.equal(questions.length,5);assert.equal(questions[4].timeLimit,120);
-  assert.throws(()=>parseFeedback('{"confidence":100,"communication":3,"correctness":2,"feedback":"bad"}'));
-  assert.equal(parseFeedback('{"confidence":3,"communication":4,"correctness":5,"finalScore":99,"feedback":"Example"}').score,4);
+  assert.throws(()=>parseFeedback('{"status":"attempt","confidence":100,"communication":3,"correctness":2,"feedback":"bad"}'));
+  assert.equal(parseFeedback('{"status":"attempt","confidence":3,"communication":4,"correctness":5,"finalScore":99,"feedback":"Example"}').score,4);
   assert.equal(safeResumeText("Contact demo@example.test +91 99999 99999"),"Contact [email removed] [number removed]");
 });
 test("PDF upload accepts a single PDF in memory, rejects spoofed content without calling AI",async()=>{
@@ -118,4 +118,40 @@ test("interview debit and creation are a single transaction; failed creation res
   await assert.rejects(go());assert.equal(credits,50);assert.equal(rows.length,0);
   fail=false;assert.equal((await go()).debited.credits,0);assert.equal(rows.length,1);
   assert.equal(await go(),null);assert.equal(rows.length,1);
+});
+test("refusals and obvious keyboard mash bypass AI and always score zero",async()=>{
+  const {evaluateAnswer}=await import("../services/answerEvaluation.js");
+  const question="What is a database transaction?";
+  for(const answer of ["I don't know","I don't know anything, I don't","IDK","No idea","sorry","asdfghjkl","blah blah","",question]){
+    const r=await evaluateAnswer(question,answer,{ask:()=>{throw new Error("AI should not be called")}});
+    assert.equal(r.score,0,answer);assert.equal(r.correctness,0,answer);
+  }
+});
+test("unrelated, entirely wrong or instruction-injection answers cannot get high marks from confidence",async()=>{
+  const {evaluateAnswer}=await import("../services/answerEvaluation.js");
+  const q="What is DBMS normalization?";
+  const evaluate=(answer,response)=>evaluateAnswer(q,answer,{ask:async messages=>{
+    assert.match(messages[0].content,/untrusted text/);
+    assert.equal(JSON.parse(messages[1].content).answer,answer);
+    return JSON.stringify(response);
+  }});
+  for(const status of ["non_answer","irrelevant"]){
+    const result=await evaluate("The sky is blue and I like pizza",{status,confidence:10,communication:10,correctness:10,feedback:"Not relevant."});assert.equal(result.score,0);
+  }
+  const incorrect=await evaluate("Normalization is downloading SQL",{status:"attempt",confidence:10,communication:10,correctness:0,feedback:"Incorrect."});
+  assert.equal(incorrect.score,0);
+  const partial=await evaluate("It reduces duplicates",{status:"attempt",confidence:10,communication:10,correctness:3,feedback:"Explain functional dependence."});assert.equal(partial.score,3);
+  const valid=await evaluate("It organizes relations to reduce redundancy and anomalies using dependencies",{status:"attempt",confidence:9,communication:9,correctness:9,feedback:"Accurate and relevant."});assert.equal(valid.score,9);
+  await assert.rejects(()=>evaluate("malformed",{confidence:10,communication:10,correctness:10,feedback:"Invalid shape."}));
+});
+test("five zero-score submissions produce a final report of exactly 0/10",async()=>{
+  const originalFind=Interview.findOne,originalUpdate=Interview.updateOne;
+  const interviewId="333333333333333333333333";
+  Interview.findOne=async()=>({status:"Incompleted",questions:Array.from({length:5},(_,i)=>({question:"Q"+i,score:0,confidence:0,communication:0,correctness:0,feedback:"No relevant answer"}))});
+  let update;
+  Interview.updateOne=async(q,u)=>{update=u;return {matchedCount:1}};
+  try{
+    const res=response();await finishInterview({userId,body:{interviewId}},res);
+    assert.equal(res.code,200);assert.equal(res.body.finalScore,0);assert.equal(update.$set.finalScore,0);assert.ok(res.body.questionWiseScore.every(q=>q.score===0));
+  }finally{Interview.findOne=originalFind;Interview.updateOne=originalUpdate}
 });

@@ -18,6 +18,7 @@ function Step2Interview({ interviewData, onFinish }) {
   const [currentIndex,setCurrentIndex]=useState(0);
   const [answer,setAnswer]=useState("");
   const [feedback,setFeedback]=useState("");
+  const [score,setScore]=useState(null);
   const [timeLeft,setTimeLeft]=useState(questions[0]?.timeLimit||60);
   const [isSubmitting,setIsSubmitting]=useState(false);
   const [ready,setReady]=useState(false);
@@ -87,7 +88,7 @@ function Step2Interview({ interviewData, onFinish }) {
     busy.current=true;setIsSubmitting(true);setError("");stopMic();
     try{
       const result=await axios.post(ServerUrl+"/api/interview/submit-answer",{interviewId,questionIndex:currentIndex,answer,timeTaken:Math.max(0,currentQuestion.timeLimit-timeLeft)},{withCredentials:true});
-      setFeedback(result.data.feedback);await speakText(result.data.feedback);
+      setFeedback(result.data.feedback);setScore(typeof result.data.score==="number"?result.data.score:null);await speakText(result.data.feedback);
     }catch(err){setError(err.response?.data?.message||"Could not evaluate the answer. Please retry.")}
     finally{busy.current=false;setIsSubmitting(false)}
   },[answer,currentIndex,currentQuestion,feedback,interviewId,ready,speakText,stopMic,timeLeft]);
@@ -113,7 +114,7 @@ function Step2Interview({ interviewData, onFinish }) {
       finally{busy.current=false;setIsSubmitting(false)}
       return;
     }
-    setReady(false);setFeedback("");setAnswer("");setError("");
+    setReady(false);setFeedback("");setScore(null);setAnswer("");setError("");
     setTimeLeft(questions[currentIndex+1].timeLimit);setCurrentIndex(currentIndex+1);
   };
 
@@ -228,6 +229,7 @@ function Step2Interview({ interviewData, onFinish }) {
              initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
             className='mt-6 bg-emerald-50 border border-emerald-200 p-5 rounded-2xl shadow-sm'>
+              {score!==null&&<p className="text-lg font-bold mb-2">Score: {score}/10</p>}
               <p className='text-emerald-700 font-medium mb-4'>{feedback}</p>
 
               <button

@@ -66,8 +66,8 @@ function Home() {
               animate={{ opacity: 1 }}
               transition={{ duration: 0.8 }}
               className='text-gray-500 mt-6 max-w-2xl mx-auto text-lg'>
-              Role-based mock interviews with smart follow-ups,
-              adaptive difficulty and real-time performance evaluation.
+              Role-based mock interviews with five structured questions,
+              progressive difficulty and transcript-based feedback.
 
             </Motion.p>
 
@@ -117,7 +117,7 @@ function Home() {
                   icon: <BsMic size={24} />,
                   step: "STEP 2",
                   title: "Smart Voice Interview",
-                  desc: "Dynamic follow-up questions based on your answers."
+                  desc: "Answer structured questions by speaking or typing."
                 },
                 {
                   icon: <BsClock size={24} />,
@@ -174,7 +174,7 @@ function Home() {
                     image: evalImg,
                     icon: <BsBarChart size={20} />,
                     title: "AI Answer Evaluation",
-                    desc: "Scores communication, technical accuracy and confidence."
+                    desc: "Scores clarity, communication and relevant technical accuracy."
                   },
                   {
                     image: resumeImg,
@@ -252,8 +252,8 @@ function Home() {
 
                   {
                     img: confidenceImg,
-                    title: "Confidence Detection",
-                    desc: "Basic tone and voice analysis insights."
+                    title: "Answer Clarity",
+                    desc: "Feedback on clarity of the written or transcribed answer."
                   },
                   {
                     img: creditImg,

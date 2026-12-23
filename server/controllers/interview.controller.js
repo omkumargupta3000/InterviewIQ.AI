@@ -1,6 +1,7 @@
 import {createInterviewWithCredits} from "../services/interviewCredits.js";
-import {validText,validList,parseQuestions,parseFeedback,safeResumeText,ownedInterviewQuery} from "../services/interviewRules.js";
+import {validText,validList,parseQuestions,zeroFeedback,safeResumeText,ownedInterviewQuery} from "../services/interviewRules.js";
 import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
+import { evaluateAnswer } from "../services/answerEvaluation.js";
 import { askAi } from "../services/openRouter.service.js";
 import User from "../models/user.model.js";
 import Interview from "../models/interview.model.js";
@@ -189,79 +190,20 @@ export const submitAnswer = async (req, res) => {
     const interview=await Interview.findOne(query);
     if(!interview||!interview.questions[questionIndex])return res.status(404).json({message:"Interview not found"});
     const question=interview.questions[questionIndex];
-    if(question.feedback)return res.json({feedback:question.feedback});
+    if(question.feedback)return res.json({feedback:question.feedback,score:question.score});
     if(interview.status!=="Incompleted")return res.status(409).json({message:"Interview is already completed"});
     if(interview.questions.slice(0,questionIndex).some(q=>!q.feedback))return res.status(409).json({message:"Answer earlier questions first"});
     const field="questions."+questionIndex;
     const save=async result=>{
       const set=Object.fromEntries(Object.entries(result).map(([k,v])=>[field+"."+k,v]));
       const updated=await Interview.findOneAndUpdate({...query,status:"Incompleted",[field+".feedback"]:{$in:[null,""]}},{$set:set},{new:true,runValidators:true});
-      if(updated)return res.json({feedback:updated.questions[questionIndex].feedback});
+      if(updated)return res.json({feedback:updated.questions[questionIndex].feedback,score:updated.questions[questionIndex].score});
       const current=await Interview.findOne(query);
-      if(current?.questions[questionIndex]?.feedback)return res.json({feedback:current.questions[questionIndex].feedback});
+      if(current?.questions[questionIndex]?.feedback)return res.json({feedback:current.questions[questionIndex].feedback,score:current.questions[questionIndex].score});
       return res.status(409).json({message:"Interview state changed. Retry."});
     };
-    if(!answer.trim()||timeTaken>question.timeLimit)return save({answer,score:0,confidence:0,communication:0,correctness:0,feedback:!answer.trim()?"You did not submit an answer.":"Time limit exceeded. Answer not evaluated."});
-
-    const messages = [
-      {
-        role: "system",
-        content: `
-You are a professional human interviewer evaluating a candidate's answer in a real interview.
-
-Evaluate naturally and fairly, like a real person would.
-
-Score the answer in these areas (0 to 10):
-
-1. Confidence – Does the answer sound clear, confident, and well-presented?
-2. Communication – Is the language simple, clear, and easy to understand?
-3. Correctness – Is the answer accurate, relevant, and complete?
-
-Rules:
-- Be realistic and unbiased.
-- Do not give random high scores.
-- If the answer is weak, score low.
-- If the answer is strong and detailed, score high.
-- Consider clarity, structure, and relevance.
-
-Calculate:
-finalScore = average of confidence, communication, and correctness (rounded to nearest whole number).
-
-Feedback Rules:
-- Write natural human feedback.
-- 10 to 15 words only.
-- Sound like real interview feedback.
-- Can suggest improvement if needed.
-- Do NOT repeat the question.
-- Do NOT explain scoring.
-- Keep tone professional and honest.
-
-Return ONLY valid JSON in this format:
-
-{
-  "confidence": number,
-  "communication": number,
-  "correctness": number,
-  "finalScore": number,
-  "feedback": "short human feedback"
-}
-`
-      }
-      ,
-      {
-        role: "user",
-        content: `
-Question: ${question.question}
-Answer: ${answer}
-`
-      }
-    ];
-
-
-    const aiResponse = await askAi(messages)
-
-
-    return save({answer,...parseFeedback(aiResponse)});
+    if(timeTaken>question.timeLimit)return save({answer,...zeroFeedback("Time limit exceeded. Answer not evaluated.")});
+    return save({answer,...await evaluateAnswer(question.question,answer)});
   } catch (error) {
     return res.status(502).json({message:"Answer could not be evaluated. Retry."})
 
