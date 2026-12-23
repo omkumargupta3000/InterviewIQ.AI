@@ -155,3 +155,28 @@ test("five zero-score submissions produce a final report of exactly 0/10",async(
     assert.equal(res.code,200);assert.equal(res.body.finalScore,0);assert.equal(update.$set.finalScore,0);assert.ok(res.body.questionWiseScore.every(q=>q.score===0));
   }finally{Interview.findOne=originalFind;Interview.updateOne=originalUpdate}
 });
+test("pre-answer rubric generation validates distinct criteria and retains order",async()=>{
+  const {buildRubrics}=await import("../services/rubricEvaluation.js");
+  const question="What is atomicity?";
+  const fixture={criteria:["All or nothing transaction","Rollback on failure","Prevent partial updates"],referenceAnswer:"Atomicity ensures all operations commit together or roll back on failure."};
+  const result=await buildRubrics([question],{ask:async messages=>{
+    assert.deepEqual(JSON.parse(messages[1].content),[question]);assert.match(messages[0].content,/BEFORE/);
+    return JSON.stringify([fixture]);
+  }});
+  assert.equal(result[0].version,"concept-rubric-v1");assert.deepEqual(result[0].criteria,fixture.criteria);
+  await assert.rejects(()=>buildRubrics([question],{ask:async()=>JSON.stringify([{...fixture,criteria:["Same","Same","Same"]}])}));
+});
+test("rubric gives full/half/no concept marks and refuses invented evidence, independent of AI finalScore",async()=>{
+  const {calculateRubricGrade,evaluateRubricAnswer}=await import("../services/rubricEvaluation.js");
+  const rubric={criteria:["All or nothing","Rollback on failure","Prevent partial updates"],referenceAnswer:"All operations are committed together or rolled back."};
+  const answer="All or nothing. A failure causes rollback. Partial updates are prevented.";
+  const criterion=(index,level,evidence,reason="Demonstrated")=>({index,level,evidence,reason});
+  const raw={status:"attempt",criteria:[criterion(0,2,"All or nothing"),criterion(1,2,"failure causes rollback"),criterion(2,2,"Partial updates are prevented")],clarity:1,structure:1,feedback:"Accurate answer",finalScore:100};
+  const perfect=calculateRubricGrade(rubric,answer,JSON.stringify(raw));assert.equal(perfect.score,10);assert.equal(perfect.grading.content,8);
+  const partial=calculateRubricGrade(rubric,answer,JSON.stringify({...raw,criteria:[raw.criteria[0],criterion(1,1,"failure causes rollback"),criterion(2,0,"","Missing")],clarity:.5,structure:1}));
+  assert.equal(partial.score,6);assert.deepEqual(partial.grading.criteria.map(c=>c.marks),[3,1.5,0]);
+  const fake=calculateRubricGrade(rubric,"I like pizza",JSON.stringify(raw));assert.equal(fake.score,0);assert.ok(fake.grading.criteria.every(c=>c.marks===0));
+  const missing=await evaluateRubricAnswer("What is atomicity?",rubric,"I don't know",{ask:()=>{throw new Error("Do not send refusals to AI")}});assert.equal(missing.score,0);assert.equal(missing.grading.content,0);
+  const unrelated=calculateRubricGrade(rubric,answer,JSON.stringify({...raw,status:"irrelevant"}));assert.equal(unrelated.score,0);
+  assert.throws(()=>calculateRubricGrade(rubric,answer,JSON.stringify({...raw,clarity:10})));
+});

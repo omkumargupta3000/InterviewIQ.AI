@@ -1,7 +1,7 @@
 import {createInterviewWithCredits} from "../services/interviewCredits.js";
-import {validText,validList,parseQuestions,zeroFeedback,safeResumeText,ownedInterviewQuery} from "../services/interviewRules.js";
+import {validText,validList,parseQuestions,safeResumeText,ownedInterviewQuery} from "../services/interviewRules.js";
 import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
-import { evaluateAnswer } from "../services/answerEvaluation.js";
+import {buildRubrics,evaluateRubricAnswer,zeroRubricGrade} from "../services/rubricEvaluation.js";
 import { askAi } from "../services/openRouter.service.js";
 import User from "../models/user.model.js";
 import Interview from "../models/interview.model.js";
@@ -164,7 +164,9 @@ Make questions based on the candidate’s role, experience,interviewMode, projec
 
     }
 
-    const questions=parseQuestions(aiResponse);
+    const questionDrafts=parseQuestions(aiResponse);
+    const rubrics=await buildRubrics(questionDrafts);
+    const questions=questionDrafts.map((q,i)=>({...q,rubric:rubrics[i]}));
     // Generate before charging; debit and session creation then commit atomically.
     const created=await createInterviewWithCredits(req.userId,{role,experience,mode,questions});
     if(!created)return res.status(409).json({message:"Not enough credits."});
@@ -173,7 +175,7 @@ Make questions based on the candidate’s role, experience,interviewMode, projec
       interviewId: interview._id,
       creditsLeft: debited.credits,
       userName: debited.name,
-      questions: interview.questions
+      questions: interview.questions.map(q=>({question:q.question,difficulty:q.difficulty,timeLimit:q.timeLimit,_id:q._id}))
     });
   } catch (error) {
     return res.status(502).json({message:"Interview could not be created. No credits were deducted if the transaction failed."})
@@ -190,20 +192,22 @@ export const submitAnswer = async (req, res) => {
     const interview=await Interview.findOne(query);
     if(!interview||!interview.questions[questionIndex])return res.status(404).json({message:"Interview not found"});
     const question=interview.questions[questionIndex];
-    if(question.feedback)return res.json({feedback:question.feedback,score:question.score});
+    if(question.feedback)return res.json({feedback:question.feedback,score:question.score,grading:question.grading});
     if(interview.status!=="Incompleted")return res.status(409).json({message:"Interview is already completed"});
     if(interview.questions.slice(0,questionIndex).some(q=>!q.feedback))return res.status(409).json({message:"Answer earlier questions first"});
     const field="questions."+questionIndex;
     const save=async result=>{
       const set=Object.fromEntries(Object.entries(result).map(([k,v])=>[field+"."+k,v]));
       const updated=await Interview.findOneAndUpdate({...query,status:"Incompleted",[field+".feedback"]:{$in:[null,""]}},{$set:set},{new:true,runValidators:true});
-      if(updated)return res.json({feedback:updated.questions[questionIndex].feedback,score:updated.questions[questionIndex].score});
+      if(updated)return res.json({feedback:updated.questions[questionIndex].feedback,score:updated.questions[questionIndex].score,grading:updated.questions[questionIndex].grading});
       const current=await Interview.findOne(query);
-      if(current?.questions[questionIndex]?.feedback)return res.json({feedback:current.questions[questionIndex].feedback,score:current.questions[questionIndex].score});
+      if(current?.questions[questionIndex]?.feedback)return res.json({feedback:current.questions[questionIndex].feedback,score:current.questions[questionIndex].score,grading:current.questions[questionIndex].grading});
       return res.status(409).json({message:"Interview state changed. Retry."});
     };
-    if(timeTaken>question.timeLimit)return save({answer,...zeroFeedback("Time limit exceeded. Answer not evaluated.")});
-    return save({answer,...await evaluateAnswer(question.question,answer)});
+    // New sessions already have frozen criteria. Legacy unanswered questions get a scheme based only on the question.
+    const rubric=question.rubric||(await buildRubrics([question.question]))[0];
+    if(timeTaken>question.timeLimit)return save({answer,rubric,...zeroRubricGrade(rubric,"Time limit exceeded. Answer not evaluated.")});
+    return save({answer,rubric,...await evaluateRubricAnswer(question.question,rubric,answer)});
   } catch (error) {
     return res.status(502).json({message:"Answer could not be evaluated. Retry."})
 
@@ -264,6 +268,7 @@ export const finishInterview = async (req,res) => {
         confidence: q.confidence || 0,
         communication: q.communication || 0,
         correctness: q.correctness || 0,
+        grading:q.grading,
       })),
     })
   } catch (error) {
@@ -323,7 +328,7 @@ export const getInterviewReport = async (req,res) => {
       confidence: Number(avgConfidence.toFixed(1)),
       communication: Number(avgCommunication.toFixed(1)),
       correctness: Number(avgCorrectness.toFixed(1)),
-      questionWiseScore: interview.questions
+      questionWiseScore: interview.questions.map(q=>({question:q.question,score:q.score,feedback:q.feedback,confidence:q.confidence,communication:q.communication,correctness:q.correctness,grading:q.grading}))
     });
 
   } catch (error) {

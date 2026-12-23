@@ -30,10 +30,11 @@ function Step3Report({ report }) {
     score: score.score || 0
   }))
 
+  const rubricReport=questionWiseScore.some(q=>q.grading?.version==="concept-rubric-v1");
   const skills = [
-    { label: "Confidence", value: confidence },
-    { label: "Communication", value: communication },
-    { label: "Correctness", value: correctness },
+    { label: rubricReport?"Clarity":"Confidence (text)", value: confidence },
+    { label: rubricReport?"Structure":"Communication", value: communication },
+    { label: rubricReport?"Content accuracy":"Correctness", value: correctness },
   ];
 
   let performanceText = "";
@@ -100,8 +101,8 @@ function Step3Report({ report }) {
 
   doc.setFontSize(12);
 
-  doc.text(`Confidence: ${confidence}`, margin + 10, currentY + 10);
-  doc.text(`Communication: ${communication}`, margin + 10, currentY + 18);
+  doc.text(`${rubricReport?"Clarity":"Confidence (text)"}: ${confidence}`, margin + 10, currentY + 10);
+  doc.text(`${rubricReport?"Structure":"Communication"}: ${communication}`, margin + 10, currentY + 18);
   doc.text(`Correctness: ${correctness}`, margin + 10, currentY + 26);
 
   currentY += 45;
@@ -144,7 +145,7 @@ function Step3Report({ report }) {
     `${i + 1}`,
     q.question,
     `${q.score}/10`,
-    q.feedback,
+    [q.feedback,...(q.grading?.criteria||[]).map(c=>c.criterion+": "+c.marks+"/"+c.max+" - "+c.reason),...(q.grading?["Clarity "+q.grading.clarity+"/1; structure "+q.grading.structure+"/1","Reference: "+q.grading.referenceAnswer]:[])].join("\n"),
   ]),
   styles: {
     fontSize: 9,
@@ -311,6 +312,7 @@ function Step3Report({ report }) {
             <h3 className="text-base sm:text-lg font-semibold text-gray-700 mb-6">
               Question Breakdown
             </h3>
+            {rubricReport&&<p className="text-sm mb-5 text-gray-600">Each score = three question-specific criteria (3 + 3 + 2 marks) + clarity (1) + structure (1). Partial credit is half of a criterion. Evidence must appear in your answer.</p>}
             <div className='space-y-6'>
               {questionWiseScore.map((q, i) => (
                 <div key={i} className='bg-gray-50 p-4 sm:p-6 rounded-xl sm:rounded-2xl border border-gray-200'>
@@ -343,7 +345,15 @@ function Step3Report({ report }) {
                         : "No feedback available for this question."}
                     </p>
                   </div>
-
+                  {q.grading&&<section className="mt-4 space-y-3 text-sm" aria-label="Marking breakdown">
+                    <p className="font-semibold">Content {q.grading.content}/8 · Clarity {q.grading.clarity}/1 · Structure {q.grading.structure}/1</p>
+                    {q.grading.criteria.map((c,index)=><div key={index} className="border rounded-lg bg-white p-3">
+                      <div className="flex justify-between gap-3"><strong>{c.criterion}</strong><strong className="shrink-0">{c.marks}/{c.max}</strong></div>
+                      <p className="text-gray-600 mt-1">{c.reason}</p>
+                      {c.evidence&&<p className="text-xs text-gray-500 mt-1">Evidence: "{c.evidence}"</p>}
+                    </div>)}
+                    <div className="bg-blue-50 rounded-lg p-3"><strong>Example reference answer</strong><p className="mt-1">{q.grading.referenceAnswer}</p></div>
+                  </section>}
                 </div>
               ))}
             </div>

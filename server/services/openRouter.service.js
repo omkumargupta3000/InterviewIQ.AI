@@ -1,6 +1,6 @@
 import axios from "axios"
 
-export const askAi = async (messages) => {
+export const askAi = async (messages, {maxTokens=1200,temperature=0}={}) => {
     try {
         if(!messages || !Array.isArray(messages) || messages.length === 0) {
             throw new Error("Messages array is empty.");
@@ -8,7 +8,7 @@ export const askAi = async (messages) => {
         const response = await axios.post("https://openrouter.ai/api/v1/chat/completions",
             {
                 model: "openai/gpt-4o-mini",
-                messages: messages, max_tokens: 1200
+                messages: messages, max_tokens: maxTokens, temperature
 
             },
             {

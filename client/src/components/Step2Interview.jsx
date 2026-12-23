@@ -19,6 +19,7 @@ function Step2Interview({ interviewData, onFinish }) {
   const [answer,setAnswer]=useState("");
   const [feedback,setFeedback]=useState("");
   const [score,setScore]=useState(null);
+  const [grading,setGrading]=useState(null);
   const [timeLeft,setTimeLeft]=useState(questions[0]?.timeLimit||60);
   const [isSubmitting,setIsSubmitting]=useState(false);
   const [ready,setReady]=useState(false);
@@ -88,7 +89,7 @@ function Step2Interview({ interviewData, onFinish }) {
     busy.current=true;setIsSubmitting(true);setError("");stopMic();
     try{
       const result=await axios.post(ServerUrl+"/api/interview/submit-answer",{interviewId,questionIndex:currentIndex,answer,timeTaken:Math.max(0,currentQuestion.timeLimit-timeLeft)},{withCredentials:true});
-      setFeedback(result.data.feedback);setScore(typeof result.data.score==="number"?result.data.score:null);await speakText(result.data.feedback);
+      setFeedback(result.data.feedback);setScore(typeof result.data.score==="number"?result.data.score:null);setGrading(result.data.grading||null);await speakText(result.data.feedback);
     }catch(err){setError(err.response?.data?.message||"Could not evaluate the answer. Please retry.")}
     finally{busy.current=false;setIsSubmitting(false)}
   },[answer,currentIndex,currentQuestion,feedback,interviewId,ready,speakText,stopMic,timeLeft]);
@@ -114,7 +115,7 @@ function Step2Interview({ interviewData, onFinish }) {
       finally{busy.current=false;setIsSubmitting(false)}
       return;
     }
-    setReady(false);setFeedback("");setScore(null);setAnswer("");setError("");
+    setReady(false);setFeedback("");setScore(null);setGrading(null);setAnswer("");setError("");
     setTimeLeft(questions[currentIndex+1].timeLimit);setCurrentIndex(currentIndex+1);
   };
 
@@ -231,6 +232,7 @@ function Step2Interview({ interviewData, onFinish }) {
             className='mt-6 bg-emerald-50 border border-emerald-200 p-5 rounded-2xl shadow-sm'>
               {score!==null&&<p className="text-lg font-bold mb-2">Score: {score}/10</p>}
               <p className='text-emerald-700 font-medium mb-4'>{feedback}</p>
+              {grading&&<div className="text-xs text-gray-700 mb-4 space-y-2"><p className="font-semibold">Content {grading.content}/8 · Clarity {grading.clarity}/1 · Structure {grading.structure}/1</p>{grading.criteria.map((c,i)=><div key={i} className="border-t pt-2"><div className="flex justify-between gap-3"><strong>{c.criterion}</strong><span>{c.marks}/{c.max}</span></div><p>{c.reason}</p>{c.evidence&&<p className="italic">Evidence: "{c.evidence}"</p>}</div>)}</div>}
 
               <button
               onClick={handleNext}

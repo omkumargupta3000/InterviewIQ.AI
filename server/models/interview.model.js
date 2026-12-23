@@ -5,6 +5,8 @@ const questionsSchema = new mongoose.Schema({
   difficulty: String,
   timeLimit: Number,
   answer: String,
+  rubric: {type:mongoose.Schema.Types.Mixed}, // server-generated before scoring
+  grading: {type:mongoose.Schema.Types.Mixed}, // validated evidence and marks
   feedback: String,
   score: { type: Number, default: 0,min:0,max:10 },
   confidence: { type: Number, default: 0,min:0,max:10 },
