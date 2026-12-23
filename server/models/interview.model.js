@@ -6,10 +6,10 @@ const questionsSchema = new mongoose.Schema({
   timeLimit: Number,
   answer: String,
   feedback: String,
-  score: { type: Number, default: 0 },
-  confidence: { type: Number, default: 0 },
-communication: { type: Number, default: 0 },
-correctness: { type: Number, default: 0 },
+  score: { type: Number, default: 0,min:0,max:10 },
+  confidence: { type: Number, default: 0,min:0,max:10 },
+communication: { type: Number, default: 0,min:0,max:10 },
+correctness: { type: Number, default: 0,min:0,max:10 },
 })
 
 
@@ -37,7 +37,7 @@ const interviewSchema = new mongoose.Schema({
     },
     questions:[questionsSchema],
 
-    finalScore: { type: Number, default: 0 },
+    finalScore: { type: Number, default: 0,min:0,max:10 },
 
     status: {
       type: String,
@@ -46,6 +46,7 @@ const interviewSchema = new mongoose.Schema({
     }
 },{timestamps:true})
 
+interviewSchema.index({userId:1,createdAt:-1});
 const Interview = mongoose.model("Interview" , interviewSchema)
 
 

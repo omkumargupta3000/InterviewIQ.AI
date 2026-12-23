@@ -1,45 +1,45 @@
-import React from 'react'
+import { useState } from 'react'
 import { BsRobot } from "react-icons/bs";
 import { IoSparkles } from "react-icons/io5";
-import { motion } from "motion/react"
+import { motion as Motion } from "motion/react"
 import { FcGoogle } from "react-icons/fc";
 import { signInWithPopup } from 'firebase/auth';
 import { auth, provider } from '../utils/firebase';
 import axios from 'axios';
-import { ServerUrl } from '../App';
+import { ServerUrl } from '../config';
 import { useDispatch } from 'react-redux';
 import { setUserData } from '../redux/userSlice';
 function Auth({isModel = false}) {
     const dispatch = useDispatch()
+    const [authError,setAuthError]=useState("")
 
     const handleGoogleAuth = async () => {
         try {
+            setAuthError("")
             const response = await signInWithPopup(auth,provider)
-            let User = response.user
-            let name = User.displayName
-            let email = User.email
-            const result = await axios.post(ServerUrl + "/api/auth/google" , {name , email} , {withCredentials:true})
+            const idToken = await response.user.getIdToken()
+            const result = await axios.post(ServerUrl + "/api/auth/google" , {idToken} , {withCredentials:true})
             dispatch(setUserData(result.data))
-            
 
 
-            
+
+
         } catch (error) {
-            console.log(error)
+            setAuthError(error.response?.data?.message || "Sign-in failed. Please try again.")
               dispatch(setUserData(null))
         }
     }
   return (
     <div className={`
-      w-full 
+      w-full
       ${isModel ? "py-4" : "min-h-screen bg-[#f3f3f3] flex items-center justify-center px-6 py-20"}
     `}>
-        <motion.div 
-        initial={{opacity:0 , y:-40}} 
-        animate={{opacity:1 , y:0}} 
+        <Motion.div
+        initial={{opacity:0 , y:-40}}
+        animate={{opacity:1 , y:0}}
         transition={{duration:1.05}}
         className={`
-        w-full 
+        w-full
         ${isModel ? "max-w-md p-8 rounded-3xl" : "max-w-lg p-12 rounded-[32px]"}
         bg-white shadow-2xl border border-gray-200
       `}>
@@ -66,7 +66,8 @@ function Auth({isModel = false}) {
             </p>
 
 
-            <motion.button 
+            {authError && <p role="alert" className="text-red-600 mb-4">{authError}</p>}
+            <Motion.button
             onClick={handleGoogleAuth}
             whileHover={{opacity:0.9 , scale:1.03}}
             whileTap={{opacity:1 , scale:0.98}}
@@ -74,11 +75,11 @@ function Auth({isModel = false}) {
                 <FcGoogle size={20}/>
                 Continue with Google
 
-   
-            </motion.button>
-        </motion.div>
 
-      
+            </Motion.button>
+        </Motion.div>
+
+
     </div>
   )
 }

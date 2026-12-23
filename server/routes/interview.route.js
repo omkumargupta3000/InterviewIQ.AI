@@ -6,11 +6,13 @@ import { analyzeResume, finishInterview, generateQuestion, getInterviewReport, g
 
 
 
+import {limitRequests} from "../middlewares/security.js";
+const aiLimit=limitRequests(45,10*60*1000,req=>req.userId);
 const interviewRouter = express.Router()
 
-interviewRouter.post("/resume",isAuth,upload.single("resume"),analyzeResume)
-interviewRouter.post("/generate-questions",isAuth,generateQuestion)
-interviewRouter.post("/submit-answer",isAuth,submitAnswer)
+interviewRouter.post("/resume",isAuth,aiLimit,upload.single("resume"),analyzeResume)
+interviewRouter.post("/generate-questions",isAuth,aiLimit,generateQuestion)
+interviewRouter.post("/submit-answer",isAuth,aiLimit,submitAnswer)
 interviewRouter.post("/finish",isAuth,finishInterview)
 
 interviewRouter.get("/get-interview",isAuth,getMyInterviews)

@@ -10,9 +10,10 @@ const userSchema = new mongoose.Schema({
         unique:true,
         required:true
     },
+    firebaseUid: {type:String,unique:true,sparse:true},
     credits:{
         type:Number,
-        default:100
+        default:100, min:0
     }
 
 }, {timestamps:true})

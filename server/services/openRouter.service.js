@@ -8,10 +8,11 @@ export const askAi = async (messages) => {
         const response = await axios.post("https://openrouter.ai/api/v1/chat/completions",
             {
                 model: "openai/gpt-4o-mini",
-                messages: messages
+                messages: messages, max_tokens: 1200
 
             },
             {
+            timeout: 30000,
             headers: {
             Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
             'Content-Type': 'application/json',
@@ -25,7 +26,7 @@ export const askAi = async (messages) => {
 
     return content
     } catch (error) {
-            console.error("OpenRouter Error:", error.response?.data || error.message);
+            console.error("OpenRouter request failed");
     throw new Error("OpenRouter API Error");
 
     }

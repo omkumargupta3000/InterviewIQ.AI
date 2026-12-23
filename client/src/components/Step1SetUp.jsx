@@ -1,5 +1,5 @@
 import React from 'react'
-import { motion } from "motion/react"
+import { motion as Motion } from "motion/react"
 import {
     FaUserTie,
     FaBriefcase,
@@ -9,7 +9,7 @@ import {
 } from "react-icons/fa";
 import { useState } from 'react';
 import axios from "axios"
-import { ServerUrl } from '../App';
+import { ServerUrl } from '../config';
 import { useDispatch, useSelector } from 'react-redux';
 import { setUserData } from '../redux/userSlice';
 function Step1SetUp({ onStart }) {
@@ -20,6 +20,7 @@ function Step1SetUp({ onStart }) {
     const [mode, setMode] = useState("Technical");
     const [resumeFile, setResumeFile] = useState(null);
     const [loading, setLoading] = useState(false);
+    const [errorText,setErrorText]=useState("");
     const [projects, setProjects] = useState([]);
     const [skills, setSkills] = useState([]);
     const [resumeText, setResumeText] = useState("");
@@ -29,7 +30,7 @@ function Step1SetUp({ onStart }) {
 
     const handleUploadResume = async () => {
         if (!resumeFile || analyzing) return;
-        setAnalyzing(true)
+        setAnalyzing(true);setErrorText("")
 
         const formdata = new FormData()
         formdata.append("resume", resumeFile)
@@ -37,7 +38,7 @@ function Step1SetUp({ onStart }) {
         try {
             const result = await axios.post(ServerUrl + "/api/interview/resume", formdata, { withCredentials: true })
 
-            console.log(result.data)
+
 
             setRole(result.data.role || "");
             setExperience(result.data.experience || "");
@@ -49,16 +50,16 @@ function Step1SetUp({ onStart }) {
             setAnalyzing(false);
 
         } catch (error) {
-            console.log(error)
+            setErrorText(error.response?.data?.message||"Could not complete the request. Please retry.")
             setAnalyzing(false);
         }
     }
 
     const handleStart = async () => {
-        setLoading(true)
+        if(loading)return;setLoading(true);setErrorText("")
         try {
-           const result = await axios.post(ServerUrl + "/api/interview/generate-questions" , {role, experience, mode , resumeText, projects, skills } , {withCredentials:true}) 
-           console.log(result.data)
+           const result = await axios.post(ServerUrl + "/api/interview/generate-questions" , {role, experience, mode , resumeText, projects, skills } , {withCredentials:true})
+
            if(userData){
             dispatch(setUserData({...userData , credits:result.data.creditsLeft}))
            }
@@ -66,12 +67,12 @@ function Step1SetUp({ onStart }) {
            onStart(result.data)
 
         } catch (error) {
-            console.log(error)
+            setErrorText(error.response?.data?.message||"Could not complete the request. Please retry.")
             setLoading(false)
         }
     }
     return (
-        <motion.div
+        <Motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ duration: 0.6 }}
@@ -79,7 +80,7 @@ function Step1SetUp({ onStart }) {
 
             <div className='w-full max-w-6xl bg-white rounded-3xl shadow-2xl grid md:grid-cols-2 overflow-hidden'>
 
-                <motion.div
+                <Motion.div
                     initial={{ x: -80, opacity: 0 }}
                     animate={{ x: 0, opacity: 1 }}
                     transition={{ duration: 0.7 }}
@@ -111,7 +112,7 @@ function Step1SetUp({ onStart }) {
                                     text: "Performance Analytics",
                                 },
                             ].map((item, index) => (
-                                <motion.div key={index}
+                                <Motion.div key={index}
                                     initial={{ y: 30, opacity: 0 }}
                                     animate={{ y: 0, opacity: 1 }}
                                     transition={{ delay: 0.3 + index * 0.15 }}
@@ -120,18 +121,18 @@ function Step1SetUp({ onStart }) {
                                     {item.icon}
                                     <span className='text-gray-700 font-medium'>{item.text}</span>
 
-                                </motion.div>
+                                </Motion.div>
                             ))
                         }
                     </div>
 
 
 
-                </motion.div>
+                </Motion.div>
 
 
 
-                <motion.div
+                <Motion.div
                     initial={{ x: 80, opacity: 0 }}
                     animate={{ x: 0, opacity: 1 }}
                     transition={{ duration: 0.7 }}
@@ -143,6 +144,8 @@ function Step1SetUp({ onStart }) {
 
 
                     <div className='space-y-6'>
+                        {errorText&&<p role="alert" className="text-red-700">{errorText}</p>}
+                        <p className="text-sm text-gray-600">Resume upload is optional. Extracted text is sent to OpenRouter for interview preparation. Remove private identifiers and confidential information before uploading.</p>
 
                         <div className='relative'>
                             <FaUserTie className='absolute top-4 left-4 text-gray-400' />
@@ -174,7 +177,7 @@ function Step1SetUp({ onStart }) {
                         </select>
 
                         {!analysisDone && (
-                            <motion.div
+                            <Motion.div
                                 whileHover={{ scale: 1.02 }}
                                 onClick={() => document.getElementById("resumeUpload").click()}
                                 className='border-2 border-dashed border-gray-300 rounded-xl p-8 text-center cursor-pointer hover:border-green-500 hover:bg-green-50 transition'>
@@ -192,7 +195,7 @@ function Step1SetUp({ onStart }) {
                                 </p>
 
                                 {resumeFile && (
-                                    <motion.button
+                                    <Motion.button
                                         whileHover={{ scale: 1.02 }}
                                         onClick={(e) => {
                                             e.stopPropagation();
@@ -204,15 +207,15 @@ function Step1SetUp({ onStart }) {
 
 
 
-                                    </motion.button>)}
+                                    </Motion.button>)}
 
-                            </motion.div>
+                            </Motion.div>
 
 
                         )}
 
                         {analysisDone && (
-                            <motion.div
+                            <Motion.div
                                 initial={{ opacity: 0, y: 20 }}
                                 animate={{ opacity: 1, y: 0 }}
                                 className='bg-gray-50 border border-gray-200 rounded-xl p-5 space-y-4'>
@@ -245,26 +248,26 @@ function Step1SetUp({ onStart }) {
                                     </div>
                                 )}
 
-                            </motion.div>
+                            </Motion.div>
                         )}
 
 
-                        <motion.button
+                        <Motion.button
                         onClick={handleStart}
-                            disabled={!role || !experience || loading}
+                            disabled={!role || !experience || loading || analyzing}
                             whileHover={{ scale: 1.03 }}
                             whileTap={{ scale: 0.95 }}
                             className='w-full disabled:bg-gray-600 bg-green-600 hover:bg-green-700 text-white py-3 rounded-full text-lg font-semibold transition duration-300 shadow-md'>
-                            {loading ? "Staring...":"Start Interview"}
+                            {loading ? "Starting...":"Start Interview"}
 
 
-                        </motion.button>
+                        </Motion.button>
                     </div>
 
-                </motion.div>
+                </Motion.div>
             </div>
 
-        </motion.div>
+        </Motion.div>
     )
 }
 

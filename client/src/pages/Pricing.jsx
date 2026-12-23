@@ -1,15 +1,17 @@
 import React, { useState } from 'react'
 import { FaArrowLeft, FaCheckCircle } from 'react-icons/fa'
 import { useNavigate } from 'react-router-dom'
-import { motion } from "motion/react";
+import { motion as Motion } from "motion/react";
 import axios from 'axios';
-import { ServerUrl } from '../App';
+import { ServerUrl } from '../config';
 import { useDispatch } from 'react-redux';
 import { setUserData } from '../redux/userSlice';
 function Pricing() {
   const navigate = useNavigate()
   const [selectedPlan, setSelectedPlan] = useState("free");
   const [loadingPlan, setLoadingPlan] = useState(null);
+  const [paymentError,setPaymentError]=useState("");
+  const [pendingVerification,setPendingVerification]=useState(null);
   const dispatch = useDispatch()
 
   const plans = [
@@ -58,20 +60,27 @@ function Pricing() {
 
 
 
+  const checkPayment=async response=>{
+    try{
+      const result=await axios.post(ServerUrl+"/api/payment/verify",response,{withCredentials:true});
+      dispatch(setUserData(result.data.user));setPendingVerification(null);navigate("/");
+    }catch(error){
+      setPendingVerification(response);
+      setPaymentError(error.response?.data?.message||"Verification pending. Retry verification, not payment.");
+    }
+  };
   const handlePayment = async (plan) => {
     try {
+      setPaymentError("");
       setLoadingPlan(plan.id)
 
-      const amount =  
-      plan.id === "basic" ? 100 :
-      plan.id === "pro" ? 500 : 0;
+
 
       const result = await axios.post(ServerUrl + "/api/payment/order" , {
         planId: plan.id,
-        amount: amount,
-        credits: plan.credits,
+
       },{withCredentials:true})
-      
+
 
       const options = {
       key: import.meta.env.VITE_RAZORPAY_KEY_ID,
@@ -82,11 +91,7 @@ function Pricing() {
       order_id: result.data.id,
 
       handler:async function (response) {
-        const verifypay = await axios.post(ServerUrl + "/api/payment/verify" ,response , {withCredentials:true})
-        dispatch(setUserData(verifypay.data.user))
-
-          alert("Payment Successful 🎉 Credits Added!");
-          navigate("/")
+        await checkPayment(response)
 
       },
       theme:{
@@ -100,7 +105,7 @@ function Pricing() {
 
       setLoadingPlan(null);
     } catch (error) {
-     console.log(error)
+     setPaymentError(error.response?.data?.message||"Could not open checkout.")
      setLoadingPlan(null);
     }
   }
@@ -127,17 +132,19 @@ function Pricing() {
       </div>
 
 
+      {paymentError&&<p role="alert" className="text-red-700 text-center mb-4">{paymentError}</p>}
+      {pendingVerification&&<button className="block mx-auto mb-6 px-4 py-2 border rounded" onClick={()=>checkPayment(pendingVerification)}>Retry verification (do not pay again)</button>}
       <div className='grid md:grid-cols-2 lg:grid-cols-3 gap-8 max-w-6xl mx-auto'>
 
         {plans.map((plan) => {
           const isSelected = selectedPlan === plan.id
 
           return (
-            <motion.div key={plan.id}
+            <Motion.div key={plan.id}
               whileHover={!plan.default && { scale: 1.03 }}
               onClick={() => !plan.default && setSelectedPlan(plan.id)}
 
-              className={`relative rounded-3xl p-8 transition-all duration-300 border 
+              className={`relative rounded-3xl p-8 transition-all duration-300 border
                 ${isSelected
                   ? "border-emerald-600 shadow-2xl bg-white"
                   : "border-gray-200 bg-white shadow-md"
@@ -194,7 +201,7 @@ function Pricing() {
 
               {!plan.default &&
                 <button
-                disabled={loadingPlan === plan.id}
+                disabled={loadingPlan !== null || !!pendingVerification}
                   onClick={(e) => {
                     e.stopPropagation();
                     if (!isSelected) {
@@ -214,7 +221,7 @@ function Pricing() {
 
                 </button>
               }
-            </motion.div>
+            </Motion.div>
           )
         })}
       </div>

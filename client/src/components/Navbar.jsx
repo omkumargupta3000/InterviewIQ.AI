@@ -1,13 +1,13 @@
 import React from 'react'
 import { useDispatch, useSelector } from 'react-redux'
-import { motion } from "motion/react"
+import { motion as Motion } from "motion/react"
 import { BsRobot, BsCoin } from "react-icons/bs";
 import { HiOutlineLogout } from "react-icons/hi";
 import { FaUserAstronaut } from "react-icons/fa";
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { ServerUrl } from '../App';
+import { ServerUrl } from '../config';
 import { setUserData } from '../redux/userSlice';
 import AuthModel from './AuthModel';
 function Navbar() {
@@ -20,7 +20,7 @@ function Navbar() {
 
     const handleLogout = async () => {
         try {
-            await axios.get(ServerUrl + "/api/auth/logout" , {withCredentials:true})
+            await axios.post(ServerUrl + "/api/auth/logout" , {}, {withCredentials:true})
             dispatch(setUserData(null))
             setShowCreditPopup(false)
             setShowUserPopup(false)
@@ -32,7 +32,7 @@ function Navbar() {
     }
   return (
     <div className='bg-[#f3f3f3] flex justify-center px-4 pt-6'>
-        <motion.div 
+        <Motion.div
         initial={{opacity:0 , y:-40}}
         animate={{opacity:1 , y:0}}
         transition={{duration: 0.3}}
@@ -79,7 +79,7 @@ function Navbar() {
                         setShowCreditPopup(false)
                     }} className='w-9 h-9 bg-black text-white rounded-full flex items-center justify-center font-semibold'>
                         {userData ? userData?.name.slice(0,1).toUpperCase() : <FaUserAstronaut size={16}/>}
-                        
+
                     </button>
 
                     {showUserPopup && (
@@ -87,7 +87,7 @@ function Navbar() {
                             <p className='text-md text-blue-500 font-medium mb-1'>{userData?.name}</p>
 
                             <button onClick={()=>navigate("/history")} className='w-full text-left text-sm py-2 hover:text-black text-gray-600'>InterView History</button>
-                            <button onClick={handleLogout} 
+                            <button onClick={handleLogout}
                             className='w-full text-left text-sm py-2 flex items-center gap-2 text-red-500'>
                                 <HiOutlineLogout size={16}/>
                                 Logout</button>
@@ -99,10 +99,10 @@ function Navbar() {
 
 
 
-        </motion.div>
+        </Motion.div>
 
         {showAuth && <AuthModel onClose={()=>setShowAuth(false)}/>}
-      
+
     </div>
   )
 }

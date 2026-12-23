@@ -1,4 +1,5 @@
-import fs from "fs"
+import {createInterviewWithCredits} from "../services/interviewCredits.js";
+import {validText,validList,parseQuestions,parseFeedback,safeResumeText,ownedInterviewQuery} from "../services/interviewRules.js";
 import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
 import { askAi } from "../services/openRouter.service.js";
 import User from "../models/user.model.js";
@@ -9,29 +10,21 @@ export const analyzeResume = async (req, res) => {
     if (!req.file) {
       return res.status(400).json({ message: "Resume required" });
     }
-    const filepath = req.file.path
-
-    const fileBuffer = await fs.promises.readFile(filepath)
-    const uint8Array = new Uint8Array(fileBuffer)
-
-    const pdf = await pdfjsLib.getDocument({ data: uint8Array }).promise;
-
-    let resumeText = "";
-
-    // Extract text from all pages
-    for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
-      const page = await pdf.getPage(pageNum);
-      const content = await page.getTextContent();
-
-      const pageText = content.items.map(item => item.str).join(" ");
-      resumeText += pageText + "\n";
-    }
-
-
-    resumeText = resumeText
-      .replace(/\s+/g, " ")
-      .trim();
-
+    if(!req.file.buffer?.subarray(0,5).equals(Buffer.from("%PDF-")))return res.status(400).json({message:"Upload a valid PDF"});
+    const documentTask=pdfjsLib.getDocument({data:new Uint8Array(req.file.buffer),isEvalSupported:false,disableFontFace:true,useSystemFonts:false});
+    let resumeText="";
+    try {
+      const pdf=await documentTask.promise;
+      if(pdf.numPages>12)return res.status(400).json({message:"Resume must contain at most 12 pages"});
+      for(let pageNum=1;pageNum<=pdf.numPages&&resumeText.length<24000;pageNum++){
+        const page=await pdf.getPage(pageNum);
+        const content=await page.getTextContent();
+        resumeText+=content.items.map(item=>item.str||"").join(" ")+" ";
+        page.cleanup();
+      }
+    } finally {await documentTask.destroy();}
+    resumeText=safeResumeText(resumeText);
+    if(!resumeText)return res.status(400).json({message:"No readable resume text found"});
     const messages = [
       {
         role: "system",
@@ -59,7 +52,7 @@ Return strictly JSON:
 
     const parsed = JSON.parse(aiResponse);
 
-    fs.unlinkSync(filepath)
+    if(!validText(parsed.role,120)||!validText(parsed.experience,200)||!validList(parsed.projects)||!validList(parsed.skills))throw new Error("Invalid resume analysis");
 
 
     res.json({
@@ -71,13 +64,7 @@ Return strictly JSON:
     });
 
   } catch (error) {
-    console.error(error);
-
-    if (req.file && fs.existsSync(req.file.path)) {
-      fs.unlinkSync(req.file.path);
-    }
-
-    return res.status(500).json({ message: error.message });
+    return res.status(502).json({message:"Resume could not be analysed. Please check the PDF and try again."});
   }
 };
 
@@ -86,14 +73,8 @@ export const generateQuestion = async (req, res) => {
   try {
     let { role, experience, mode, resumeText, projects, skills } = req.body
 
-    role = role?.trim();
-    experience = experience?.trim();
-    mode = mode?.trim();
-
-    if (!role || !experience || !mode) {
-      return res.status(400).json({ message: "Role, Experience and Mode are required." })
-    }
-
+    if(!validText(role,120)||!validText(experience,200)||!["HR","Technical"].includes(mode)||!validText(resumeText??"",24000,true)||!validList(projects??[])||!validList(skills??[]))return res.status(400).json({message:"Invalid interview setup."});
+    role=role.trim(); experience=experience.trim();
     const user = await User.findById(req.userId)
 
     if (!user) {
@@ -116,7 +97,7 @@ export const generateQuestion = async (req, res) => {
       ? skills.join(", ")
       : "None";
 
-    const safeResume = resumeText?.trim() || "None";
+    const safeResume = safeResumeText(resumeText||"") || "None";
 
     const userPrompt = `
     Role:${role}
@@ -155,11 +136,11 @@ Strict Rules:
 - Questions must feel practical and realistic.
 
 Difficulty progression:
-Question 1 → easy  
-Question 2 → easy  
-Question 3 → medium  
-Question 4 → medium  
-Question 5 → hard  
+Question 1 → easy
+Question 2 → easy
+Question 3 → medium
+Question 4 → medium
+Question 5 → hard
 
 Make questions based on the candidate’s role, experience,interviewMode, projects, skills, and resume details.
 `
@@ -175,50 +156,26 @@ Make questions based on the candidate’s role, experience,interviewMode, projec
     const aiResponse = await askAi(messages)
 
     if (!aiResponse || !aiResponse.trim()) {
-           
+
       return res.status(500).json({
         message: "AI returned empty response."
       });
 
     }
 
-    const questionsArray = aiResponse
-      .split("\n")
-      .map(q => q.trim())
-      .filter(q => q.length > 0)
-      .slice(0, 5);
-
-    if (questionsArray.length === 0) {
-      
-      return res.status(500).json({
-        message: "AI failed to generate questions."
-      });
-    }
-
-    user.credits -= 50;
-    await user.save();
-
-    const interview = await Interview.create({
-      userId: user._id,
-      role,
-      experience,
-      mode,
-      resumeText: safeResume,
-      questions: questionsArray.map((q, index) => ({
-        question: q,
-        difficulty: ["easy", "easy", "medium", "medium", "hard"][index],
-        timeLimit: [60, 60, 90, 90, 120][index],
-      }))
-    })
-
+    const questions=parseQuestions(aiResponse);
+    // Generate before charging; debit and session creation then commit atomically.
+    const created=await createInterviewWithCredits(req.userId,{role,experience,mode,questions});
+    if(!created)return res.status(409).json({message:"Not enough credits."});
+    const {interview,debited}=created;
     res.json({
       interviewId: interview._id,
-      creditsLeft: user.credits,
-      userName: user.name,
+      creditsLeft: debited.credits,
+      userName: debited.name,
       questions: interview.questions
     });
   } catch (error) {
-    return res.status(500).json({message:`failed to create interview ${error}`})
+    return res.status(502).json({message:"Interview could not be created. No credits were deducted if the transaction failed."})
   }
 }
 
@@ -227,35 +184,24 @@ export const submitAnswer = async (req, res) => {
   try {
     const { interviewId, questionIndex, answer, timeTaken } = req.body
 
-    const interview = await Interview.findById(interviewId)
-    const question = interview.questions[questionIndex]
-
-    // If no answer
-    if (!answer) {
-      question.score = 0;
-      question.feedback = "You did not submit an answer.";
-      question.answer = "";
-
-      await interview.save();
-
-      return res.json({
-        feedback: question.feedback
-      });
-    }
-
-    // If time exceeded
-    if (timeTaken > question.timeLimit) {
-      question.score = 0;
-      question.feedback = "Time limit exceeded. Answer not evaluated.";
-      question.answer = answer;
-
-      await interview.save();
-
-      return res.json({
-        feedback: question.feedback
-      });
-    }
-
+    if(!(typeof interviewId==="string"&&/^[a-f0-9]{24}$/i.test(interviewId))||!Number.isInteger(questionIndex)||questionIndex<0||questionIndex>=5||!validText(answer,12000,true)||typeof timeTaken!=="number"||!Number.isFinite(timeTaken)||timeTaken<0||timeTaken>600)return res.status(400).json({message:"Invalid answer submission"});
+    const query=ownedInterviewQuery(interviewId,req.userId);
+    const interview=await Interview.findOne(query);
+    if(!interview||!interview.questions[questionIndex])return res.status(404).json({message:"Interview not found"});
+    const question=interview.questions[questionIndex];
+    if(question.feedback)return res.json({feedback:question.feedback});
+    if(interview.status!=="Incompleted")return res.status(409).json({message:"Interview is already completed"});
+    if(interview.questions.slice(0,questionIndex).some(q=>!q.feedback))return res.status(409).json({message:"Answer earlier questions first"});
+    const field="questions."+questionIndex;
+    const save=async result=>{
+      const set=Object.fromEntries(Object.entries(result).map(([k,v])=>[field+"."+k,v]));
+      const updated=await Interview.findOneAndUpdate({...query,status:"Incompleted",[field+".feedback"]:{$in:[null,""]}},{$set:set},{new:true,runValidators:true});
+      if(updated)return res.json({feedback:updated.questions[questionIndex].feedback});
+      const current=await Interview.findOne(query);
+      if(current?.questions[questionIndex]?.feedback)return res.json({feedback:current.questions[questionIndex].feedback});
+      return res.status(409).json({message:"Interview state changed. Retry."});
+    };
+    if(!answer.trim()||timeTaken>question.timeLimit)return save({answer,score:0,confidence:0,communication:0,correctness:0,feedback:!answer.trim()?"You did not submit an answer.":"Time limit exceeded. Answer not evaluated."});
 
     const messages = [
       {
@@ -315,20 +261,9 @@ Answer: ${answer}
     const aiResponse = await askAi(messages)
 
 
-    const parsed = JSON.parse(aiResponse);
-
-    question.answer = answer;
-    question.confidence = parsed.confidence;
-    question.communication = parsed.communication;
-    question.correctness = parsed.correctness;
-    question.score = parsed.finalScore;
-    question.feedback = parsed.feedback;
-    await interview.save();
-
-
-    return res.status(200).json({feedback :parsed.feedback})
+    return save({answer,...parseFeedback(aiResponse)});
   } catch (error) {
-    return res.status(500).json({message:`failed to submit answer ${error}`})
+    return res.status(502).json({message:"Answer could not be evaluated. Retry."})
 
   }
 }
@@ -337,10 +272,11 @@ Answer: ${answer}
 export const finishInterview = async (req,res) => {
   try {
     const {interviewId} = req.body
-    const interview = await Interview.findById(interviewId)
-    if(!interview){
-      return res.status(400).json({message:"failed to find Interview"})
-    }
+    if(!(typeof interviewId==="string"&&/^[a-f0-9]{24}$/i.test(interviewId)))return res.status(400).json({message:"Invalid interview ID"});
+    const query=ownedInterviewQuery(interviewId,req.userId);
+    const interview=await Interview.findOne(query);
+    if(!interview)return res.status(404).json({message:"Interview not found"});
+    if(interview.status!=="completed"&&interview.questions.some(q=>!q.feedback))return res.status(409).json({message:"Complete every question before finishing."});
 
     const totalQuestions = interview.questions.length;
 
@@ -372,10 +308,7 @@ export const finishInterview = async (req,res) => {
       ? totalCorrectness / totalQuestions
       : 0;
 
-    interview.finalScore = finalScore;
-    interview.status = "completed";
-
-    await interview.save();
+    if(interview.status!=="completed")await Interview.updateOne({...query,status:"Incompleted"},{$set:{finalScore,status:"completed"}});
 
     return res.status(200).json({
        finalScore: Number(finalScore.toFixed(1)),
@@ -392,7 +325,7 @@ export const finishInterview = async (req,res) => {
       })),
     })
   } catch (error) {
-    return res.status(500).json({message:`failed to finish Interview ${error}`})
+    return res.status(500).json({message:"Interview could not be finished."})
   }
 }
 
@@ -406,13 +339,14 @@ export const getMyInterviews = async (req,res) => {
     return res.status(200).json(interviews)
 
   } catch (error) {
-     return res.status(500).json({message:`failed to find currentUser Interview ${error}`})
+     return res.status(500).json({message:"History unavailable."})
   }
 }
 
 export const getInterviewReport = async (req,res) => {
   try {
-    const interview = await Interview.findById(req.params.id)
+    if(!(typeof req.params.id==="string"&&/^[a-f0-9]{24}$/i.test(req.params.id)))return res.status(400).json({message:"Invalid interview ID"});
+    const interview = await Interview.findOne(ownedInterviewQuery(req.params.id,req.userId))
 
     if (!interview) {
       return res.status(404).json({ message: "Interview not found" });
@@ -451,7 +385,7 @@ export const getInterviewReport = async (req,res) => {
     });
 
   } catch (error) {
-    return res.status(500).json({message:`failed to find currentUser Interview report ${error}`})
+    return res.status(500).json({message:"Report unavailable."})
   }
 }
 

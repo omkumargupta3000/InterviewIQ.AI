@@ -1,7 +1,7 @@
 import React from 'react'
 import { FaArrowLeft } from 'react-icons/fa';
 import { useNavigate } from 'react-router-dom';
-import { motion } from "motion/react"
+import { motion as Motion } from "motion/react"
 import { buildStyles, CircularProgressbar } from 'react-circular-progressbar';
 import 'react-circular-progressbar/dist/styles.css';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
@@ -9,6 +9,7 @@ import jsPDF from "jspdf"
 import autoTable from "jspdf-autotable"
 
 function Step3Report({ report }) {
+  const navigate = useNavigate()
   if (!report) {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -16,7 +17,6 @@ function Step3Report({ report }) {
       </div>
     );
   }
-  const navigate = useNavigate()
   const {
     finalScore = 0,
     confidence = 0,
@@ -197,7 +197,7 @@ function Step3Report({ report }) {
       <div className='grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-8'>
 
         <div className='space-y-6'>
-          <motion.div
+          <Motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             className="bg-white rounded-2xl sm:rounded-3xl shadow-lg p-6 sm:p-8 text-center">
@@ -230,9 +230,9 @@ function Step3Report({ report }) {
                 {shortTagline}
               </p>
             </div>
-          </motion.div>
+          </Motion.div>
 
-          <motion.div
+          <Motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             className='bg-white rounded-2xl sm:rounded-3xl shadow-lg p-6 sm:p-8'>
@@ -264,14 +264,14 @@ function Step3Report({ report }) {
               }
             </div>
 
-          </motion.div>
+          </Motion.div>
 
 
         </div>
 
         <div className='lg:col-span-2 space-y-6'>
 
-          <motion.div
+          <Motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             className='bg-white rounded-2xl sm:rounded-3xl shadow-lg p-5 sm:p-8'>
@@ -302,9 +302,9 @@ function Step3Report({ report }) {
             </div>
 
 
-          </motion.div>
+          </Motion.div>
 
-          <motion.div
+          <Motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             className='bg-white rounded-2xl sm:rounded-3xl shadow-lg p-5 sm:p-8'>
@@ -348,7 +348,7 @@ function Step3Report({ report }) {
               ))}
             </div>
 
-          </motion.div>
+          </Motion.div>
 
 
 

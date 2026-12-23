@@ -9,8 +9,9 @@ const paymentSchema = new mongoose.Schema({
     planId: String,
     amount: Number,
     credits: Number,
-    razorpayOrderId: String,
-    razorpayPaymentId: String,
+    razorpayOrderId: {type:String,unique:true,sparse:true},
+    razorpayPaymentId: {type:String,unique:true,sparse:true},
+    pricingVersion: Number,
     status: {
       type: String,
       enum: ["created", "paid", "failed"],
