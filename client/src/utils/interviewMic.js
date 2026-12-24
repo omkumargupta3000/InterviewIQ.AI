@@ -1,4 +1,4 @@
-const localOptions = {langs:["en-US"],processLocally:true,quality:"dictation"};
+const localOptions = {langs:["en-US"],processLocally:true};
 const recognitionConstructor = browser => browser.SpeechRecognition || browser.webkitSpeechRecognition;
 export async function offlineRecognitionAvailability(browser) {
   const Recognition = recognitionConstructor(browser);
