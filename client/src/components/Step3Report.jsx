@@ -173,12 +173,12 @@ function Step3Report({ report }) {
 };
 
   return (
-    <div className='min-h-screen bg-[#f7f8f9] px-4 sm:px-6 lg:px-10 py-8'>
+    <div className='min-h-screen bg-linear-to-br from-gray-50 to-green-50 px-4 sm:px-6 lg:px-10 py-8'>
       <div className='mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4'>
         <div className='md:mb-10 w-full flex items-start gap-4 flex-wrap'>
           <button
             onClick={() => navigate("/history")}
-            className='mt-1 p-3 rounded-md bg-white border border-gray-200 transition'><FaArrowLeft className='text-gray-600' /></button>
+            className='mt-1 p-3 rounded-full bg-white shadow hover:shadow-md transition'><FaArrowLeft className='text-gray-600' /></button>
 
           <div>
             <h1 className='text-3xl font-bold flex-nowrap text-gray-800'>
@@ -191,7 +191,7 @@ function Step3Report({ report }) {
           </div>
         </div>
 
-        <button onClick={downloadPDF} className='bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-3 rounded-md transition-all duration-300 font-semibold text-sm sm:text-base text-nowrap'>Download PDF</button>
+        <button onClick={downloadPDF} className='bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-3 rounded-xl shadow-md transition-all duration-300 font-semibold text-sm sm:text-base text-nowrap'>Download PDF</button>
       </div>
 
 
@@ -201,7 +201,7 @@ function Step3Report({ report }) {
           <Motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            className="bg-white rounded-md border border-gray-200 p-6 sm:p-8 text-center">
+            className="bg-white rounded-2xl sm:rounded-3xl shadow-lg p-6 sm:p-8 text-center">
 
             <h3 className="text-gray-500 mb-4 sm:mb-6 text-sm sm:text-base">
               Overall Performance
@@ -236,7 +236,7 @@ function Step3Report({ report }) {
           <Motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            className='bg-white rounded-md border border-gray-200 p-6 sm:p-8'>
+            className='bg-white rounded-2xl sm:rounded-3xl shadow-lg p-6 sm:p-8'>
             <h3 className="text-base sm:text-lg font-semibold text-gray-700 mb-6">
               Skill Evaluation
             </h3>
@@ -275,7 +275,7 @@ function Step3Report({ report }) {
           <Motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            className='bg-white rounded-md border border-gray-200 p-5 sm:p-8'>
+            className='bg-white rounded-2xl sm:rounded-3xl shadow-lg p-5 sm:p-8'>
             <h3 className="text-base sm:text-lg font-semibold text-gray-700 mb-4 sm:mb-6">
               Performance Trend
             </h3>
@@ -308,7 +308,7 @@ function Step3Report({ report }) {
           <Motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            className='bg-white rounded-md border border-gray-200 p-5 sm:p-8'>
+            className='bg-white rounded-2xl sm:rounded-3xl shadow-lg p-5 sm:p-8'>
             <h3 className="text-base sm:text-lg font-semibold text-gray-700 mb-6">
               Question Breakdown
             </h3>

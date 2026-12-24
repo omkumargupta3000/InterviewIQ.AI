@@ -8,7 +8,7 @@ import { useRef } from 'react'
 import { useEffect,useCallback } from 'react'
 import axios from "axios"
 import { ServerUrl } from '../config'
-import { BsArrowRight } from 'react-icons/bs'
+import { createInterviewMic } from '../utils/interviewMic'
 
 function Step2Interview({ interviewData, onFinish }) {
   const { interviewId, questions, userName } = interviewData;
@@ -23,25 +23,21 @@ function Step2Interview({ interviewData, onFinish }) {
   const [ready,setReady]=useState(false);
   const [error,setError]=useState("");
   const [subtitle,setSubtitle]=useState("");
+  const [micError,setMicError]=useState("");
   const videoRef=useRef(null),recognitionRef=useRef(null),micWanted=useRef(false),busy=useRef(false),mounted=useRef(false);
   const currentQuestion=questions[currentIndex];
   const videoSource=femaleVideo;
 
-  const stopMic=useCallback(()=>{try{recognitionRef.current?.stop()}catch{/* already stopped */}},[]);
-  const startMic=useCallback(()=>{if(micWanted.current)try{recognitionRef.current?.start()}catch{/* browser may already be listening */}},[]);
+  const stopMic=useCallback(()=>recognitionRef.current?.stop(),[]);
+  const startMic=useCallback(()=>{if(micWanted.current)recognitionRef.current?.start()},[]);
   useEffect(()=>{
     mounted.current=true;
-    const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
-    if(SpeechRecognition){
-      const recognition=new SpeechRecognition();
-      recognition.lang="en-US";recognition.continuous=true;recognition.interimResults=false;
-      recognition.onresult=event=>{
-        for(let i=event.resultIndex;i<event.results.length;i++)if(event.results[i].isFinal)setAnswer(prev=>(prev+" "+event.results[i][0].transcript).slice(0,12000));
-      };
-      recognition.onerror=()=>{micWanted.current=false;setIsMicOn(false)};
-      recognitionRef.current=recognition;
-    }
-    return ()=>{mounted.current=false;recognitionRef.current?.abort();recognitionRef.current=null;window.speechSynthesis?.cancel()};
+    recognitionRef.current=createInterviewMic(window,{
+      onListening:setIsMicOn,
+      onError:message=>{micWanted.current=false;setMicError(message)},
+      onTranscript:transcript=>setAnswer(prev=>(prev+" "+transcript).trim().slice(0,12000))
+    });
+    return ()=>{mounted.current=false;recognitionRef.current?.dispose();recognitionRef.current=null;window.speechSynthesis?.cancel()};
   },[]);
 
   const speakText=useCallback(text=>new Promise(resolve=>{
@@ -51,13 +47,18 @@ function Step2Interview({ interviewData, onFinish }) {
     const voices=window.speechSynthesis.getVoices();
     utterance.voice=voices.find(v=>/samantha|zira|female/i.test(v.name))||voices.find(v=>v.lang.startsWith("en"))||null;
     utterance.rate=.92;
+    let ended=false;
+    let watchdog;
     const finish=()=>{
+      if(ended)return;ended=true;clearTimeout(watchdog);
       if(mounted.current){videoRef.current?.pause();if(videoRef.current)videoRef.current.currentTime=0;setIsAIPlaying(false);setSubtitle("")}
       resolve();
     };
     utterance.onstart=()=>{setIsAIPlaying(true);stopMic();videoRef.current?.play().catch(()=>{})};
     utterance.onend=finish;utterance.onerror=finish;
-    window.speechSynthesis.speak(utterance);
+    // Some browsers require a user gesture before speech; text remains usable.
+    watchdog=setTimeout(()=>{window.speechSynthesis.cancel();finish()},Math.min(60000,Math.max(12000,text.length*110)));
+    try{window.speechSynthesis.speak(utterance)}catch{finish()}
   }),[stopMic]);
 
   useEffect(()=>{
@@ -77,9 +78,13 @@ function Step2Interview({ interviewData, onFinish }) {
   },[currentIndex,currentQuestion,speakText,startMic,stopMic,userName]);
 
   const toggleMic=()=>{
-    if(!recognitionRef.current){setError("Speech recognition is unavailable in this browser. Type your answer instead.");return}
-    micWanted.current=!micWanted.current;setIsMicOn(micWanted.current);
-    if(micWanted.current&&ready&&!isAIPlaying&&!submitted)startMic();else stopMic();
+    setMicError("");
+    if(!window.isSecureContext){setMicError("Microphone access requires HTTPS. Open the secure website or type your answer.");return}
+    if(!recognitionRef.current){setMicError("Speech recognition is unavailable in this browser. Try Chrome or type your answer.");return}
+    if(micWanted.current){micWanted.current=false;stopMic();return}
+    micWanted.current=true;
+    startMic();
+
   };
 
   const submitAnswer=useCallback(async()=>{
@@ -88,9 +93,16 @@ function Step2Interview({ interviewData, onFinish }) {
     try{
       await axios.post(ServerUrl+"/api/interview/submit-answer",{interviewId,questionIndex:currentIndex,answer,timeTaken:Math.max(0,currentQuestion.timeLimit-timeLeft)},{withCredentials:true});
       setSubmitted(true);
-    }catch(err){setError(err.response?.data?.message||"Could not evaluate the answer. Please retry.")}
+      if(currentIndex+1<questions.length){
+        setReady(false);setSubmitted(false);setAnswer("");setTimeLeft(questions[currentIndex+1].timeLimit);setCurrentIndex(currentIndex+1);
+      }else{
+        try{
+          const result=await axios.post(ServerUrl+"/api/interview/finish",{interviewId},{withCredentials:true});onFinish(result.data);
+        }catch(err){setError(err.response?.data?.message||"Could not finish the interview. Please retry.")}
+      }
+    }catch(err){micWanted.current=false;setError(err.response?.data?.message||"Could not evaluate the answer. Please retry.")}
     finally{busy.current=false;setIsSubmitting(false)}
-  },[answer,currentIndex,currentQuestion,submitted,interviewId,ready,stopMic,timeLeft]);
+  },[answer,currentIndex,currentQuestion,submitted,interviewId,ready,stopMic,timeLeft,questions,onFinish]);
 
   useEffect(()=>{
     if(!ready||isSubmitting||submitted)return;
@@ -196,7 +208,8 @@ function Step2Interview({ interviewData, onFinish }) {
           </div>)
           }
           {error&&<p role="alert" className="text-red-700 mb-3">{error}</p>}
-          <p className="text-xs text-gray-500 mb-3">Microphone is optional; your browser may use an online speech recognition service. Your response transcript is used for feedback. The report appears after the interview.</p>
+          {micError&&<p role="alert" className="text-sm text-red-700 mb-3">{micError}</p>}
+          <p className="text-xs text-gray-500 mb-3">Speak or type your answer. Voice input may use your browser’s online speech recognition service.</p>
           <textarea
             placeholder="Type your answer here..."
             disabled={!ready||isSubmitting||!!submitted}
@@ -209,6 +222,9 @@ function Step2Interview({ interviewData, onFinish }) {
          {!submitted ? ( <div className='flex items-center gap-4 mt-6'>
             <Motion.button
               onClick={toggleMic}
+              aria-label={isMicOn?"Stop microphone":"Start microphone"}
+              title={isMicOn?"Stop microphone":"Start microphone"}
+              disabled={!ready||isAIPlaying||isSubmitting}
               whileTap={{ scale: 0.9 }}
               className='w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center rounded-full bg-black text-white shadow-lg'>
               {isMicOn ? <FaMicrophone size={20} /> : <FaMicrophoneSlash size={20}/>}
@@ -224,22 +240,10 @@ function Step2Interview({ interviewData, onFinish }) {
             </Motion.button>
 
           </div>):(
-            <Motion.div
-             initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-            className='mt-6 bg-emerald-50 border border-emerald-200 p-5 rounded-2xl shadow-sm'>
-              <h3 className="text-lg font-bold mb-2">Response recorded</h3>
-              <p className="text-emerald-700 font-medium mb-4">Your scores and feedback will appear after the interview.</p>
-
-              <button
-              onClick={handleNext}
-              disabled={isSubmitting||isAIPlaying}
-
-               className='w-full bg-gradient-to-r from-emerald-600 to-teal-500 text-white py-3 rounded-xl shadow-md hover:opacity-90 transition flex items-center justify-center gap-1'>
-                {currentIndex+1===questions.length?"Finish interview":"Next Question"} <BsArrowRight size={18}/>
-              </button>
-
-            </Motion.div>
+            <button onClick={handleNext} disabled={isSubmitting}
+              className='mt-6 w-full bg-gradient-to-r from-emerald-600 to-teal-500 text-white py-3 rounded-xl shadow-md hover:opacity-90 transition'>
+              {isSubmitting?"Finishing...":"Retry finishing interview"}
+            </button>
           )}
         </div>
       </div>
