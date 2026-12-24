@@ -72,6 +72,7 @@ function Home() {
             </Motion.p>
 
             <div className='flex flex-wrap justify-center gap-4 mt-10'>
+              <a href="/demo/index.html" className="inline-flex items-center justify-center rounded-xl border border-green-700 px-6 py-3 text-green-800 font-semibold bg-white hover:bg-green-50">Try public demo (no sign-in)</a>
               <Motion.button
                 onClick={() => {
                   if (!userData) {

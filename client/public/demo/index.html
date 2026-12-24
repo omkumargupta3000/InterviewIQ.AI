@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="InterviewIQ.AI portfolio demo: a transparent mock interview and rubric score walkthrough.">
+  <title>InterviewIQ.AI | Interactive Portfolio Demo</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="site-header"><a class="brand" href="./"><span class="brand-mark">IQ</span><span>InterviewIQ<span class="accent">.AI</span></span></a><a class="source" href="https://github.com/omkumargupta3000/InterviewIQ.AI" target="_blank" rel="noopener noreferrer">Source on GitHub ↗</a></header>
+  <main>
+    <div class="hero">
+      <div class="eyebrow">INTERACTIVE PORTFOLIO DEMO</div>
+      <h1>Practise. Understand. Improve.</h1>
+      <p>See how an interview answer becomes an explainable practice score, one criterion at a time.</p>
+    </div>
+    <aside class="notice"><strong>Demo environment</strong> · Uses five fixed questions and pre-reviewed sample responses. The same scoring arithmetic runs in the full application. This public demo does not call an AI model, upload resumes, sign in, save personal data, or accept payments.</aside>
+    <section id="app" aria-live="polite">
+      <noscript>This interactive example requires JavaScript.</noscript>
+    </section>
+    <section class="architecture">
+      <h2>How the full application works</h2>
+      <ol class="flow"><li><strong>React frontend</strong><span>Question setup &amp; practice</span></li><li><strong>Express API</strong><span>Validation, authorization</span></li><li><strong>AI &amp; frozen rubric</strong><span>Semantic grade and evidence</span></li><li><strong>MongoDB</strong><span>Interview records and reports</span></li></ol>
+      <p>The full application generates questions and marks criteria using an LLM, then the server assigns fixed weights. The result is a learning aid, not a validated hiring assessment. The sample answers in this demo are manually classified in advance; their rubric totals are computed live.</p>
+    </section>
+  </main>
+  <footer>InterviewIQ.AI · Portfolio demonstration by Om Kumar Gupta · No data is sent to a server.</footer>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
