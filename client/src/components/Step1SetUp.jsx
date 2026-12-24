@@ -252,6 +252,7 @@ function Step1SetUp({ onStart }) {
                         )}
 
 
+                        <a href="/microphone-check.html" target="_blank" rel="noopener noreferrer" className="block text-sm text-emerald-700 underline">Check microphone for free (opens in a new tab)</a>
                         <Motion.button
                         onClick={handleStart}
                             disabled={!role || !experience || loading || analyzing}

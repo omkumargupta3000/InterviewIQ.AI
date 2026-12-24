@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Microphone check | InterviewIQ.AI</title>
+<style>
+body{font:16px/1.55 system-ui,sans-serif;background:#f3f3f3;color:#222;margin:0;padding:22px}
+main{max-width:560px;background:white;border:1px solid #ddd;border-radius:24px;padding:28px;margin:42px auto;box-shadow:0 8px 24px #0001}
+a{color:#047857}h1{font-size:1.6rem;line-height:1.2}button{border:0;border-radius:12px;background:#047857;color:white;font:inherit;font-weight:600;padding:12px 18px;margin:8px 8px 8px 0;cursor:pointer}
+button:disabled{background:#a3a3a3;cursor:not-allowed}textarea{width:100%;box-sizing:border-box;min-height:120px;border:1px solid #ccc;border-radius:12px;padding:12px;font:inherit}
+small{color:#555}#status{min-height:48px}
+</style>
+</head>
+<body>
+<main>
+<a href="/">InterviewIQ.AI</a>
+<h1>Check your microphone</h1>
+<p>Test your microphone before starting an interview. This page costs no credits and does not start an interview.</p>
+<p>If online speech recognition fails, use your browser’s on-device English speech recognition. Your test audio and transcript are not sent to InterviewIQ or its AI service.</p>
+<p id="status" role="status">Checking browser support…</p>
+<button id="enable" disabled>Enable offline recognition</button>
+<button id="listen" disabled>Start microphone test</button>
+<button id="stop" disabled>Stop</button>
+<label for="transcript" style="display:block;margin-top:12px">Test transcript</label>
+<textarea id="transcript" readonly placeholder="Your spoken words will appear here"></textarea>
+<small>Use a recent desktop version of Chrome. Allow microphone access if your browser prompts you. You can close this tab after your test.</small>
+</main>
+<script type="module" src="/src/microphoneCheck.js"></script>
+</body>
+</html>

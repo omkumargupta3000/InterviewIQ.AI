@@ -50,3 +50,34 @@ test('disposing stops recognition and prevents further transcription/restarts',(
  const result=[{transcript:"ignore"}];result.isFinal=true;
  instance.onresult({resultIndex:0,results:[result]});assert.deepEqual(transcripts,[]);
 });
+
+test('local language pack status is detected without installing anything',async()=>{
+ const {offlineRecognitionAvailability,installOfflineRecognition}=await import('../src/utils/interviewMic.js');
+ let installs=0;
+ class LocalRecognition {
+   get processLocally(){return false}
+   static async available(options){assert.equal(options.processLocally,true);assert.deepEqual(options.langs,["en-US"]);return "downloadable";}
+   static async install(options){assert.equal(options.processLocally,true);installs++;return true;}
+ }
+ const browser={SpeechRecognition:LocalRecognition};
+ assert.equal(await offlineRecognitionAvailability(browser),"downloadable");assert.equal(installs,0);
+ assert.equal(await installOfflineRecognition(browser),true);assert.equal(installs,1);
+ assert.equal(await offlineRecognitionAvailability({}),"unavailable");
+ assert.equal(await installOfflineRecognition({}),false);
+});
+test('configured offline recognition uses only local processing after online error',async()=>{
+ let instance;
+ class Recognition {
+   constructor(){this.processLocally=false;instance=this;}
+   start(){this.onstart()}
+   abort(){this.onend()}
+ }
+ const errors=[];
+ const mic=createInterviewMic({SpeechRecognition:Recognition,clearTimeout(){},setTimeout(fn){fn()}},{
+   onListening(){},onError:(message,code)=>errors.push(code),onTranscript(){}
+ });
+ mic.start();assert.equal(instance.processLocally,false);
+ instance.onerror({error:"network"});instance.onend();assert.deepEqual(errors,["network"]);
+ mic.useOffline();mic.start();assert.equal(instance.processLocally,true);
+ mic.stop();
+});

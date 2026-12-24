@@ -8,7 +8,7 @@ import { useRef } from 'react'
 import { useEffect,useCallback } from 'react'
 import axios from "axios"
 import { ServerUrl } from '../config'
-import { createInterviewMic } from '../utils/interviewMic'
+import { createInterviewMic, offlineRecognitionAvailability, installOfflineRecognition } from '../utils/interviewMic'
 
 function Step2Interview({ interviewData, onFinish }) {
   const { interviewId, questions, userName } = interviewData;
@@ -24,6 +24,10 @@ function Step2Interview({ interviewData, onFinish }) {
   const [error,setError]=useState("");
   const [subtitle,setSubtitle]=useState("");
   const [micError,setMicError]=useState("");
+  const [offlinePack,setOfflinePack]=useState("unavailable");
+  const [offlineEnabled,setOfflineEnabled]=useState(false);
+  const [installingOffline,setInstallingOffline]=useState(false);
+  const offlineActive=useRef(false),installRequest=useRef(0);
   const videoRef=useRef(null),recognitionRef=useRef(null),micWanted=useRef(false),busy=useRef(false),mounted=useRef(false);
   const currentQuestion=questions[currentIndex];
   const videoSource=femaleVideo;
@@ -34,10 +38,24 @@ function Step2Interview({ interviewData, onFinish }) {
     mounted.current=true;
     recognitionRef.current=createInterviewMic(window,{
       onListening:setIsMicOn,
-      onError:message=>{micWanted.current=false;setMicError(message)},
+      onError:(message,code)=>{
+        micWanted.current=false;setMicError(message);
+        if(code==="network"&&!offlineActive.current){
+          offlineRecognitionAvailability(window).then(status=>{if(mounted.current)setOfflinePack(status)});
+        }
+      },
       onTranscript:transcript=>setAnswer(prev=>(prev+" "+transcript).trim().slice(0,12000))
     });
-    return ()=>{mounted.current=false;recognitionRef.current?.dispose();recognitionRef.current=null;window.speechSynthesis?.cancel()};
+    let active=true;
+    // An already-installed language pack can be used without any download or remote service.
+    offlineRecognitionAvailability(window).then(status=>{
+      if(!active)return;
+      setOfflinePack(status);
+      if(status==="available" && !micWanted.current && recognitionRef.current){
+        recognitionRef.current.useOffline();offlineActive.current=true;setOfflineEnabled(true);
+      }
+    });
+    return ()=>{active=false;mounted.current=false;recognitionRef.current?.dispose();recognitionRef.current=null;window.speechSynthesis?.cancel()};
   },[]);
 
   const speakText=useCallback(text=>new Promise(resolve=>{
@@ -87,8 +105,24 @@ function Step2Interview({ interviewData, onFinish }) {
 
   };
 
+  const enableOfflineMic=async()=>{
+    if(!recognitionRef.current||installingOffline||!ready||busy.current)return;
+    const request=++installRequest.current;
+    setInstallingOffline(true);setMicError("");micWanted.current=false;stopMic();
+    // install() is invoked only by the explicit download button.
+    const available=offlinePack==="available"||await installOfflineRecognition(window);
+    if(!mounted.current||request!==installRequest.current)return;
+    setInstallingOffline(false);
+    if(!available){
+      setMicError("The English speech pack could not be installed. Try again in Chrome or type your answer.");
+      return;
+    }
+    recognitionRef.current.useOffline();offlineActive.current=true;setOfflineEnabled(true);setOfflinePack("available");
+    micWanted.current=true;startMic();
+  };
+
   const submitAnswer=useCallback(async()=>{
-    if(busy.current||!ready||!currentQuestion||submitted)return;
+    if(busy.current||!ready||!currentQuestion||submitted||installingOffline)return;
     busy.current=true;setIsSubmitting(true);setError("");stopMic();
     try{
       await axios.post(ServerUrl+"/api/interview/submit-answer",{interviewId,questionIndex:currentIndex,answer,timeTaken:Math.max(0,currentQuestion.timeLimit-timeLeft)},{withCredentials:true});
@@ -102,18 +136,18 @@ function Step2Interview({ interviewData, onFinish }) {
       }
     }catch(err){micWanted.current=false;setError(err.response?.data?.message||"Could not evaluate the answer. Please retry.")}
     finally{busy.current=false;setIsSubmitting(false)}
-  },[answer,currentIndex,currentQuestion,submitted,interviewId,ready,stopMic,timeLeft,questions,onFinish]);
+  },[answer,currentIndex,currentQuestion,submitted,interviewId,ready,stopMic,timeLeft,questions,onFinish,installingOffline]);
 
   useEffect(()=>{
-    if(!ready||isSubmitting||submitted)return;
+    if(!ready||isSubmitting||submitted||installingOffline)return;
     const timer=setInterval(()=>setTimeLeft(t=>Math.max(0,t-1)),1000);
     return ()=>clearInterval(timer);
-  },[ready,isSubmitting,submitted]);
+  },[ready,isSubmitting,submitted,installingOffline]);
   useEffect(()=>{
-    if(!ready||timeLeft!==0||isSubmitting||submitted||error)return;
+    if(!ready||timeLeft!==0||isSubmitting||submitted||error||installingOffline)return;
     const task=setTimeout(()=>submitAnswer(),0);
     return ()=>clearTimeout(task);
-  },[ready,timeLeft,isSubmitting,submitted,error,submitAnswer]);
+  },[ready,timeLeft,isSubmitting,submitted,error,submitAnswer,installingOffline]);
 
   const handleNext=async()=>{
     if(busy.current||!submitted)return;
@@ -209,7 +243,17 @@ function Step2Interview({ interviewData, onFinish }) {
           }
           {error&&<p role="alert" className="text-red-700 mb-3">{error}</p>}
           {micError&&<p role="alert" className="text-sm text-red-700 mb-3">{micError}</p>}
-          <p className="text-xs text-gray-500 mb-3">Speak or type your answer. Voice input may use your browser’s online speech recognition service.</p>
+          {micError&&!offlineEnabled&&offlinePack!=="unavailable"&&<div className="mb-3 text-sm">
+            <button type="button" onClick={enableOfflineMic} disabled={!ready||isSubmitting||submitted||installingOffline}
+              className="border border-emerald-600 text-emerald-700 px-3 py-2 rounded-lg font-semibold">
+              {offlinePack==="available"?"Use offline microphone":"Enable offline recognition"}
+            </button>
+            <p className="text-xs text-gray-500 mt-1">Your browser may download an English speech pack. Voice recognition then runs on your device.</p>
+          </div>}
+          {installingOffline&&<div className="text-sm text-emerald-700 mb-3"><p role="status">Preparing the English speech pack…</p>
+            <button type="button" className="underline" onClick={()=>{installRequest.current++;setInstallingOffline(false)}}>Continue typing instead</button>
+          </div>}
+          <p className="text-xs text-gray-500 mb-3">{offlineEnabled?"Offline microphone enabled. Recognized text is used for interview feedback.":"Speak or type your answer. Voice input may use your browser’s online speech recognition service."}</p>
           <textarea
             placeholder="Type your answer here..."
             disabled={!ready||isSubmitting||!!submitted}
@@ -224,7 +268,7 @@ function Step2Interview({ interviewData, onFinish }) {
               onClick={toggleMic}
               aria-label={isMicOn?"Stop microphone":"Start microphone"}
               title={isMicOn?"Stop microphone":"Start microphone"}
-              disabled={!ready||isAIPlaying||isSubmitting}
+              disabled={!ready||isAIPlaying||isSubmitting||installingOffline}
               whileTap={{ scale: 0.9 }}
               className='w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center rounded-full bg-black text-white shadow-lg'>
               {isMicOn ? <FaMicrophone size={20} /> : <FaMicrophoneSlash size={20}/>}
@@ -232,7 +276,7 @@ function Step2Interview({ interviewData, onFinish }) {
 
             <Motion.button
             onClick={submitAnswer}
-            disabled={isSubmitting||!ready||isAIPlaying}
+            disabled={isSubmitting||!ready||isAIPlaying||installingOffline}
               whileTap={{ scale: 0.95 }}
               className='flex-1 bg-gradient-to-r from-emerald-600 to-teal-500 text-white py-3 sm:py-4 rounded-2xl shadow-lg hover:opacity-90 transition font-semibold disabled:bg-gray-500'>
               {isSubmitting?"Submitting...":"Submit Answer"}
