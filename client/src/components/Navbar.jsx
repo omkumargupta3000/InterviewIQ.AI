@@ -54,9 +54,9 @@ function Navbar() {
                         }
                         setShowCreditPopup(!showCreditPopup);
                         setShowUserPopup(false)
-                    }} className='flex items-center gap-2 bg-gray-100 px-4 py-2 rounded-full text-md hover:bg-gray-200 transition'>
+                    }} aria-label={userData?undefined:"100 free credits on sign-in for new accounts"} title={userData?undefined:"New accounts receive 100 free credits after sign-in"} className='flex items-center gap-2 bg-gray-100 px-4 py-2 rounded-full text-md hover:bg-gray-200 transition'>
                         <BsCoin size={20}/>
-                        {userData?.credits || 0}
+                        {userData ? userData.credits : <span className="text-sm">100 free credits <span className="hidden sm:inline">on sign-in</span></span>}
                     </button>
 
                     {showCreditPopup && (

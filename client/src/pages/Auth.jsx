@@ -62,7 +62,7 @@ function Auth({isModel = false}) {
 
             <p className='text-gray-500 text-center text-sm md:text-base leading-relaxed mb-8'>
                 Sign in to start AI-powered mock interviews,
-        track your progress, and unlock detailed performance insights.
+        track your progress, and unlock detailed performance insights. New accounts receive 100 free credits.
             </p>
 
 

@@ -11,6 +11,7 @@ const userSchema = new mongoose.Schema({
         required:true
     },
     firebaseUid: {type:String,unique:true,sparse:true},
+    ownerDemoGrantedAt: {type:Date},
     credits:{
         type:Number,
         default:100, min:0
