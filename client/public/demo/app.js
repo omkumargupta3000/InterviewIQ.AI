@@ -14,8 +14,8 @@ function node(tag,className,text){
 function add(parent,...children){parent.append(...children);return parent;}
 function button(label,fn,primary=true){const el=node("button",primary?"primary":"secondary",label);el.type="button";el.addEventListener("click",fn);return el;}
 function value(number){return Number(number).toFixed(1);}
-function panel(){const container=node("div","panel");app.replaceChildren(container);return container;}
-function updateFocus(el){el.tabIndex=-1;el.focus({preventScroll:true});}
+function panel(stage){const container=node("div","panel");app.closest("main").dataset.stage=stage;app.replaceChildren(container);return container;}
+function updateFocus(el){el.tabIndex=-1;el.focus({preventScroll:true});window.scrollTo(0,0);}
 function scoreHead(score,label,feedback){
   const head=node("div","score-head");
   const total=add(node("div"),node("span",null,label),node("strong",null,value(score)+" / 10"));
@@ -35,17 +35,19 @@ function renderGrade(parent,grade){
   add(parent,grid,delivery,reference);
 }
 function start(){
-  const root=panel();
+  const root=panel("intro");
   const heading=node("h2",null,"Five-question technical practice");
   add(root,heading,node("p","hint","Choose a sample response for each question, then inspect why it earns marks. Try incorrect or partial responses to see the score change."),node("p",null,"Scoring: content 8 points (3 + 3 + 2), clarity 1, structure 1. If there is no correct content, both delivery scores are zero."),add(node("div","actions"),button("Start practice",showQuestion)));
 }
 function showQuestion(){
   const item=QUESTIONS[current];
-  const root=panel();
+  const root=panel("question");
   const progress=node("div","progress");const bar=node("span");bar.style.width=(current/QUESTIONS.length*100)+"%";progress.append(bar);
   progress.setAttribute("role","progressbar");progress.setAttribute("aria-label","Interview practice progress");progress.setAttribute("aria-valuemin","0");progress.setAttribute("aria-valuemax",String(QUESTIONS.length));progress.setAttribute("aria-valuenow",String(current));
   const heading=node("h2",null,item.prompt);
-  add(root,add(node("div","meta"),node("span",null,"Question "+(current+1)+" of "+QUESTIONS.length),node("span","chip",item.topic)),progress,heading,node("p","hint","Choose an example answer. The pre-reviewed classification is used only for the scoring demonstration."));
+  const steps=node("ol","question-steps");steps.setAttribute("aria-label","Question progress");
+  QUESTIONS.forEach((_,index)=>{const step=node("li",index<current?"done":null,String(index+1));if(index===current)step.setAttribute("aria-current","step");steps.append(step);});
+  add(root,add(node("div","meta"),node("span",null,"Question "+(current+1)+" of "+QUESTIONS.length),node("span","chip",item.topic)),progress,steps,heading,node("p","hint","Choose an example answer. The pre-reviewed classification is used only for the scoring demonstration."));
   const choices=node("div","choices");const gradeButton=button("Grade selected answer",()=>{
     const index=Number(choices.querySelector("input:checked").value);
     const chosen=item.examples[index];
@@ -65,17 +67,17 @@ function showQuestion(){
 }
 function showFeedback(){
   const result=results.at(-1);
-  const root=panel();const heading=node("h2",null,"Question "+(current+1)+" feedback");
+  const root=panel("feedback");const heading=node("h2",null,"Question "+(current+1)+" feedback");
   add(root,heading,node("p","hint",result.item.prompt),node("p",null,"Selected: "+result.chosen.answer),scoreHead(result.grade.score,"Question score",result.grade.feedback));
   renderGrade(root,result.grade);
   add(root,add(node("div","actions"),button("Restart",restart,false),button(current===QUESTIONS.length-1?"View final report":"Next question",()=>{current++;current===QUESTIONS.length?showReport():showQuestion();})));updateFocus(heading);
 }
 function showReport(){
-  const root=panel();const heading=node("h2",null,"Your practice report");
+  const root=panel("report");const heading=node("h2",null,"Your practice report");
   const average=results.reduce((sum,r)=>sum+r.grade.score,0)/results.length;
   add(root,heading,node("p","hint","Arithmetic mean of all five sample-answer scores."),scoreHead(average,"Overall score","The result explains the chosen examples; it does not assess you personally."));
   results.forEach((r,index)=>{
-    const detail=node("details","report-item");detail.open=true;detail.append(node("summary",null,"Q"+(index+1)+" · "+r.item.topic+" · "+value(r.grade.score)+"/10"),node("h3",null,r.item.prompt),node("p","answer","Selected: "+r.chosen.answer));
+    const detail=node("details","report-item");detail.open=index===0;detail.append(node("summary",null,"Q"+(index+1)+" · "+r.item.topic+" · "+value(r.grade.score)+"/10"),node("h3",null,r.item.prompt),node("p","answer","Selected: "+r.chosen.answer));
     renderGrade(detail,r.grade);root.append(detail);
   });
   const print=button("Print / save PDF",()=>{root.querySelectorAll("details").forEach(d=>{d.open=true});window.print();},false);

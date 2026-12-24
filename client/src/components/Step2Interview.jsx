@@ -1,14 +1,12 @@
 import React from 'react'
 import femaleVideo from "../assets/videos/female-ai.mp4"
 import Timer from './Timer'
-import { motion as Motion } from "motion/react"
 import { FaMicrophone, FaMicrophoneSlash } from "react-icons/fa";
 import { useState } from 'react'
 import { useRef } from 'react'
 import { useEffect,useCallback } from 'react'
 import axios from "axios"
 import { ServerUrl } from '../config'
-import { BsArrowRight } from 'react-icons/bs'
 
 function Step2Interview({ interviewData, onFinish }) {
   const { interviewId, questions, userName } = interviewData;
@@ -119,136 +117,39 @@ function Step2Interview({ interviewData, onFinish }) {
     setTimeLeft(questions[currentIndex+1].timeLimit);setCurrentIndex(currentIndex+1);
   };
 
-  return (
-    <div className='min-h-screen bg-linear-to-br from-emerald-50 via-white to-teal-100 flex items-center justify-center p-4 sm:p-6'>
-      <div className='w-full max-w-350 min-h-[80vh] bg-white rounded-3xl shadow-2xl border border-gray-200 flex flex-col lg:flex-row overflow-hidden'>
-
-        {/* video section */}
-        <div className='w-full lg:w-[35%] bg-white flex flex-col items-center p-6 space-y-6 border-r border-gray-200'>
-          <div className='w-full max-w-md rounded-2xl overflow-hidden shadow-xl'>
-            <video
-              src={videoSource}
-              key={videoSource}
-              ref={videoRef}
-              muted
-              playsInline
-              preload="auto"
-              className="w-full h-auto object-cover"
-            />
-          </div>
-
-          {/* subtitle */}
-          {subtitle && (
-            <div className='w-full max-w-md bg-gray-50 border border-gray-200 rounded-xl p-4 shadow-sm'>
-              <p className='text-gray-700 text-sm sm:text-base font-medium text-center leading-relaxed'>{subtitle}</p>
-            </div>
-          )}
-
-
-          {/* timer Area */}
-          <div className='w-full max-w-md bg-white border border-gray-200 rounded-2xl shadow-md p-6 space-y-5'>
-            <div className='flex justify-between items-center'>
-              <span className='text-sm text-gray-500'>
-                Interview Status
-              </span>
-              {isAIPlaying && <span className='text-sm font-semibold text-emerald-600'>
-                {isAIPlaying ? "AI Speaking" : ""}
-              </span>}
-            </div>
-
-            <div className="h-px bg-gray-200"></div>
-
-            <div className='flex justify-center'>
-
-              <Timer timeLeft={timeLeft} totalTime={currentQuestion?.timeLimit} />
-            </div>
-
-            <div className="h-px bg-gray-200"></div>
-
-            <div className='grid grid-cols-2 gap-6 text-center'>
-              <div>
-                <span className='text-2xl font-bold text-emerald-600'>{currentIndex + 1}</span>
-                <span className='text-xs text-gray-400'>Current Questions</span>
-              </div>
-
-              <div>
-                <span className='text-2xl font-bold text-emerald-600'>{questions.length}</span>
-                <span className='text-xs text-gray-400'>Total Questions</span>
-              </div>
-            </div>
-
-
-          </div>
-        </div>
-
-        {/* Text section */}
-
-        <div className='flex-1 flex flex-col p-4 sm:p-6 md:p-8 relative'>
-          <h2 className='text-xl sm:text-2xl font-bold text-emerald-600 mb-6'>
-            AI Smart Interview
-          </h2>
-
-
-          {!isIntroPhase && (<div className='relative mb-6 bg-gray-50 p-4 sm:p-6 rounded-2xl border border-gray-200 shadow-sm'>
-            <p className='text-xs sm:text-sm text-gray-400 mb-2'>
-              Question {currentIndex + 1} of {questions.length}
-            </p>
-
-            <div className='text-base sm:text-lg font-semibold text-gray-800 leading-relaxed '>{currentQuestion?.question}</div>
-          </div>)
-          }
-          {error&&<p role="alert" className="text-red-700 mb-3">{error}</p>}
-          <p className="text-xs text-gray-500 mb-3">Microphone is optional; your browser may use an online speech recognition service. Scores assess the transcript only.</p>
-          <textarea
-            placeholder="Type your answer here..."
-            disabled={!ready||isSubmitting||!!feedback}
-            maxLength={12000}
-            onChange={(e) => setAnswer(e.target.value)}
-            value={answer}
-            className="flex-1 bg-gray-100 p-4 sm:p-6 rounded-2xl resize-none outline-none border border-gray-200 focus:ring-2 focus:ring-emerald-500 transition text-gray-800" />
-
-
-         {!feedback ? ( <div className='flex items-center gap-4 mt-6'>
-            <Motion.button
-              onClick={toggleMic}
-              whileTap={{ scale: 0.9 }}
-              className='w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center rounded-full bg-black text-white shadow-lg'>
-              {isMicOn ? <FaMicrophone size={20} /> : <FaMicrophoneSlash size={20}/>}
-            </Motion.button>
-
-            <Motion.button
-            onClick={submitAnswer}
-            disabled={isSubmitting||!ready||isAIPlaying}
-              whileTap={{ scale: 0.95 }}
-              className='flex-1 bg-gradient-to-r from-emerald-600 to-teal-500 text-white py-3 sm:py-4 rounded-2xl shadow-lg hover:opacity-90 transition font-semibold disabled:bg-gray-500'>
-              {isSubmitting?"Submitting...":"Submit Answer"}
-
-            </Motion.button>
-
-          </div>):(
-            <Motion.div
-             initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-            className='mt-6 bg-emerald-50 border border-emerald-200 p-5 rounded-2xl shadow-sm'>
-              {score!==null&&<p className="text-lg font-bold mb-2">Score: {score}/10</p>}
-              <p className='text-emerald-700 font-medium mb-4'>{feedback}</p>
-              {grading&&<div className="text-xs text-gray-700 mb-4 space-y-2"><p className="font-semibold">Content {grading.content}/8 · Clarity {grading.clarity}/1 · Structure {grading.structure}/1</p>{grading.criteria.map((c,i)=><div key={i} className="border-t pt-2"><div className="flex justify-between gap-3"><strong>{c.criterion}</strong><span>{c.marks}/{c.max}</span></div><p>{c.reason}</p>{c.evidence&&<p className="italic">Evidence: "{c.evidence}"</p>}</div>)}</div>}
-
-              <button
-              onClick={handleNext}
-              disabled={isSubmitting||isAIPlaying}
-
-               className='w-full bg-gradient-to-r from-emerald-600 to-teal-500 text-white py-3 rounded-xl shadow-md hover:opacity-90 transition flex items-center justify-center gap-1'>
-                {currentIndex+1===questions.length?"Finish interview":"Next Question"} <BsArrowRight size={18}/>
-              </button>
-
-            </Motion.div>
-          )}
-        </div>
-      </div>
-
+  return <main className="iq-workspace">
+    <header className="iq-workspace-title">
+      <strong>InterviewIQ.AI / Practice session</strong>
+      <span>Question {currentIndex + 1} of {questions.length}</span>
+    </header>
+    <div className="iq-workspace-grid">
+      <section className="iq-question">
+        <p className="iq-eyebrow">{isIntroPhase ? "Preparing interview" : "Question "+(currentIndex+1)}</p>
+        {!isIntroPhase && <h1>{currentQuestion?.question}</h1>}
+        {error && <p role="alert" className="iq-error">{error}</p>}
+        <label htmlFor="answer">Your response</label>
+        <textarea id="answer" placeholder="Type your answer here…" disabled={!ready||isSubmitting||!!feedback}
+          maxLength={12000} onChange={e=>setAnswer(e.target.value)} value={answer}/>
+        <p className="iq-note">Microphone is optional; your browser may use an online speech recognition service. Scores assess the transcript only.</p>
+        {!feedback ? <div className="iq-action-row">
+          <button className="iq-secondary" aria-pressed={isMicOn} onClick={toggleMic}>{isMicOn?<FaMicrophone size={16}/>:<FaMicrophoneSlash size={16}/>}<span className="ml-2">{isMicOn?"Mic on":"Mic off"}</span></button>
+          <button className="iq-primary" onClick={submitAnswer} disabled={isSubmitting||!ready||isAIPlaying}>{isSubmitting?"Submitting…":"Submit answer"}</button>
+        </div> : <div className="mt-5 border-t border-gray-200 pt-4">
+          {score!==null && <h2 className="text-lg font-semibold mb-2">Question score: {score}/10</h2>}
+          <p className="text-sm mb-3">{feedback}</p>
+          {grading && <div className="iq-criteria"><p className="font-semibold text-sm py-2">Content {grading.content}/8 · Clarity {grading.clarity}/1 · Structure {grading.structure}/1</p>{grading.criteria.map((c,i)=><div key={i}><div className="flex justify-between gap-3"><strong>{c.criterion}</strong><span>{c.marks}/{c.max}</span></div><p>{c.reason}</p>{c.evidence&&<p>Evidence: "{c.evidence}"</p>}</div>)}</div>}
+          <button className="iq-primary mt-4" onClick={handleNext} disabled={isSubmitting||isAIPlaying}>{currentIndex+1===questions.length?"Finish interview":"Next question"}</button>
+        </div>}
+      </section>
+      <aside className="iq-side">
+        <h2>Interview status</h2>
+        <video src={videoSource} key={videoSource} ref={videoRef} muted playsInline preload="auto" />
+        {subtitle && <p className="iq-note">{subtitle}</p>}
+        <p className="iq-note">{isAIPlaying?"Interviewer speaking":ready?"Ready":"Preparing question"}</p>
+        <div className="flex justify-center mt-3"><Timer timeLeft={timeLeft} totalTime={currentQuestion?.timeLimit}/></div>
+        <p className="iq-note text-center">Question timer</p>
+      </aside>
     </div>
-  )
+  </main>
 }
-
 export default Step2Interview
