@@ -183,6 +183,14 @@ Make questions based on the candidate’s role, experience,interviewMode, projec
 }
 
 
+const submittedResponse=()=>({recorded:true,feedback:"Response recorded. Results are available after the interview."});
+function publicQuestionResult(q){
+  return {question:q.question,score:q.score||0,feedback:q.feedback||"",
+    confidence:q.confidence||0,communication:q.communication||0,correctness:q.correctness||0,
+    ...(q.grading?.version?{gradingVersion:q.grading.version}:{}),
+    ...(q.grading?.referenceAnswer?{referenceAnswer:q.grading.referenceAnswer}:{})};
+}
+
 export const submitAnswer = async (req, res) => {
   try {
     const { interviewId, questionIndex, answer, timeTaken } = req.body
@@ -192,16 +200,16 @@ export const submitAnswer = async (req, res) => {
     const interview=await Interview.findOne(query);
     if(!interview||!interview.questions[questionIndex])return res.status(404).json({message:"Interview not found"});
     const question=interview.questions[questionIndex];
-    if(question.feedback)return res.json({feedback:question.feedback,score:question.score,grading:question.grading});
+    if(question.feedback)return res.json(submittedResponse());
     if(interview.status!=="Incompleted")return res.status(409).json({message:"Interview is already completed"});
     if(interview.questions.slice(0,questionIndex).some(q=>!q.feedback))return res.status(409).json({message:"Answer earlier questions first"});
     const field="questions."+questionIndex;
     const save=async result=>{
       const set=Object.fromEntries(Object.entries(result).map(([k,v])=>[field+"."+k,v]));
       const updated=await Interview.findOneAndUpdate({...query,status:"Incompleted",[field+".feedback"]:{$in:[null,""]}},{$set:set},{new:true,runValidators:true});
-      if(updated)return res.json({feedback:updated.questions[questionIndex].feedback,score:updated.questions[questionIndex].score,grading:updated.questions[questionIndex].grading});
+      if(updated)return res.json(submittedResponse());
       const current=await Interview.findOne(query);
-      if(current?.questions[questionIndex]?.feedback)return res.json({feedback:current.questions[questionIndex].feedback,score:current.questions[questionIndex].score,grading:current.questions[questionIndex].grading});
+      if(current?.questions[questionIndex]?.feedback)return res.json(submittedResponse());
       return res.status(409).json({message:"Interview state changed. Retry."});
     };
     // New sessions already have frozen criteria. Legacy unanswered questions get a scheme based only on the question.
@@ -261,15 +269,7 @@ export const finishInterview = async (req,res) => {
       confidence: Number(avgConfidence.toFixed(1)),
       communication: Number(avgCommunication.toFixed(1)),
       correctness: Number(avgCorrectness.toFixed(1)),
-      questionWiseScore: interview.questions.map((q) => ({
-        question: q.question,
-        score: q.score || 0,
-        feedback: q.feedback || "",
-        confidence: q.confidence || 0,
-        communication: q.communication || 0,
-        correctness: q.correctness || 0,
-        grading:q.grading,
-      })),
+      questionWiseScore: interview.questions.map(publicQuestionResult),
     })
   } catch (error) {
     return res.status(500).json({message:"Interview could not be finished."})
@@ -300,6 +300,8 @@ export const getInterviewReport = async (req,res) => {
     }
 
 
+    if(interview.status!=="completed")return res.status(409).json({message:"Finish the interview to view your report."});
+
     const totalQuestions = interview.questions.length;
 
     let totalConfidence = 0;
@@ -328,7 +330,7 @@ export const getInterviewReport = async (req,res) => {
       confidence: Number(avgConfidence.toFixed(1)),
       communication: Number(avgCommunication.toFixed(1)),
       correctness: Number(avgCorrectness.toFixed(1)),
-      questionWiseScore: interview.questions.map(q=>({question:q.question,score:q.score,feedback:q.feedback,confidence:q.confidence,communication:q.communication,correctness:q.correctness,grading:q.grading}))
+      questionWiseScore: interview.questions.map(publicQuestionResult)
     });
 
   } catch (error) {

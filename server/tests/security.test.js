@@ -180,3 +180,33 @@ test("rubric gives full/half/no concept marks and refuses invented evidence, ind
   const unrelated=calculateRubricGrade(rubric,answer,JSON.stringify({...raw,status:"irrelevant"}));assert.equal(unrelated.score,0);
   assert.throws(()=>calculateRubricGrade(rubric,answer,JSON.stringify({...raw,clarity:10})));
 });
+
+test("answers acknowledge only; unfinished reports are blocked; final reports redact internal grading",async()=>{
+  const originalFind=Interview.findOne,originalSave=Interview.findOneAndUpdate,originalUpdate=Interview.updateOne;
+  const interviewId="333333333333333333333333";
+  const rubric={version:"concept-rubric-v1",criteria:["All operations commit","Rollback","No partial updates"],referenceAnswer:"Both operations succeed or both are rolled back."};
+  const detail={version:"concept-rubric-v1",criteria:[{criterion:"Rollback",max:3,marks:3}],content:8,clarity:1,structure:1,referenceAnswer:rubric.referenceAnswer};
+  const interview={status:"Incompleted",finalScore:0,questions:Array.from({length:5},(_,i)=>({question:"Question "+i,timeLimit:60,rubric}))};
+  let stored;
+  Interview.findOne=async()=>interview;
+  Interview.findOneAndUpdate=async(_query,update)=>{
+    stored=update.$set;
+    for(const [name,val] of Object.entries(stored))interview.questions[0][name.split(".").at(-1)]=val;
+    return interview;
+  };
+  Interview.updateOne=async(_query,update)=>{Object.assign(interview,update.$set);return {matchedCount:1}};
+  try{
+    let res=response();await submitAnswer({userId,body:{interviewId,questionIndex:0,answer:"I don't know",timeTaken:5}},res);
+    assert.equal(res.code,200);assert.equal(res.body.recorded,true);
+    assert.ok(!("score" in res.body)&&!("grading" in res.body));assert.equal(stored["questions.0.score"],0);
+    assert.ok(stored["questions.0.grading"].criteria.length===3);
+    res=response();await submitAnswer({userId,body:{interviewId,questionIndex:0,answer:"I don't know",timeTaken:5}},res);
+    assert.equal(res.body.recorded,true);assert.ok(!("grading" in res.body));
+    res=response();await getInterviewReport({userId,params:{id:interviewId}},res);assert.equal(res.code,409);assert.ok(!("questionWiseScore" in res.body));
+    res=response();await finishInterview({userId,body:{interviewId}},res);assert.equal(res.code,409);
+    for(const q of interview.questions.slice(1))Object.assign(q,{score:10,confidence:10,communication:10,correctness:10,feedback:"Correct answer.",grading:detail});
+    res=response();await finishInterview({userId,body:{interviewId}},res);assert.equal(res.code,200);assert.equal(res.body.finalScore,8);assert.equal(res.body.questionWiseScore[1].referenceAnswer,rubric.referenceAnswer);
+    assert.ok(res.body.questionWiseScore.every(q=>!("rubric" in q)&&!("grading" in q)&&!("criteria" in q)));
+    res=response();await getInterviewReport({userId,params:{id:interviewId}},res);assert.equal(res.code,200);assert.equal(res.body.finalScore,8);assert.ok(res.body.questionWiseScore.every(q=>!("grading" in q)&&!("rubric" in q)));
+  }finally{Interview.findOne=originalFind;Interview.findOneAndUpdate=originalSave;Interview.updateOne=originalUpdate}
+});

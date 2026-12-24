@@ -59,8 +59,8 @@ function InterviewHistory() {
                     <div className='grid gap-6'>
                         {interviews.map((item, index) => (
                             <div key={index}
-                            onClick={()=>navigate(`/report/${item._id}`)}
-                             className='bg-white p-6 rounded-md hover:bg-gray-50 transition cursor-pointer border border-gray-100'>
+                            onClick={()=>{if(item.status==="completed")navigate(`/report/${item._id}`)}}
+                             className={`bg-white p-6 rounded-md border border-gray-100 ${item.status==="completed"?"hover:bg-gray-50 transition cursor-pointer":""}`}>
                                 <div className='flex flex-col md:flex-row md:items-center md:justify-between gap-4'>
                                     <div>
                                         <h3 className="text-lg font-semibold text-gray-800">
@@ -81,7 +81,7 @@ function InterviewHistory() {
                                         {/* SCORE */}
                                         <div className="text-right">
                                             <p className="text-xl font-bold text-emerald-600">
-                                                {item.finalScore || 0}/10
+                                                {item.status==="completed"?`${item.finalScore||0}/10`:"—"}
                                             </p>
                                             <p className="text-xs text-gray-400">
                                                 Overall Score
@@ -95,7 +95,7 @@ function InterviewHistory() {
                                                     : "bg-yellow-100 text-yellow-700"
                                                 }`}
                                         >
-                                            {item.status}
+                                            {item.status==="completed"?"Completed":"Unfinished"}
                                         </span>
 
 
