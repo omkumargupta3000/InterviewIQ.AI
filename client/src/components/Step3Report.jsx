@@ -41,14 +41,14 @@ function Step3Report({ report }) {
   let shortTagline = "";
 
   if (finalScore >= 8) {
-    performanceText = "Ready for job opportunities.";
-    shortTagline = "Excellent clarity and structured responses.";
+    performanceText = "Strong practice performance.";
+    shortTagline = "Review the feedback and keep practicing.";
   } else if (finalScore >= 5) {
     performanceText = "Needs minor improvement before interviews.";
     shortTagline = "Good foundation, refine articulation.";
   } else {
     performanceText = "Significant improvement required.";
-    shortTagline = "Work on clarity and confidence.";
+    shortTagline = "Review the missing concepts and practice explaining them clearly.";
   }
 
   const score = finalScore;

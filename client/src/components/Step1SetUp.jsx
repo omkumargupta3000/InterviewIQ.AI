@@ -7,7 +7,7 @@ import {
     FaMicrophoneAlt,
     FaChartLine,
 } from "react-icons/fa";
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import axios from "axios"
 import { ServerUrl } from '../config';
 import { useDispatch, useSelector } from 'react-redux';
@@ -26,6 +26,8 @@ function Step1SetUp({ onStart }) {
     const [resumeText, setResumeText] = useState("");
     const [analysisDone, setAnalysisDone] = useState(false);
     const [analyzing, setAnalyzing] = useState(false);
+    const attempt=useRef(null);
+    const starting=useRef(false);
 
 
     const handleUploadResume = async () => {
@@ -56,9 +58,13 @@ function Step1SetUp({ onStart }) {
     }
 
     const handleStart = async () => {
-        if(loading)return;setLoading(true);setErrorText("")
+        if(starting.current)return;
+        starting.current=true;setLoading(true);setErrorText("");
         try {
-           const result = await axios.post(ServerUrl + "/api/interview/generate-questions" , {role, experience, mode , resumeText, projects, skills } , {withCredentials:true})
+           const setup={role,experience,mode,resumeText,projects,skills};
+           const signature=JSON.stringify(setup);
+           if(attempt.current?.signature!==signature)attempt.current={signature,requestId:crypto.randomUUID()};
+           const result = await axios.post(ServerUrl + "/api/interview/generate-questions" , {...setup,requestId:attempt.current.requestId}, {withCredentials:true})
 
            if(userData){
             dispatch(setUserData({...userData , credits:result.data.creditsLeft}))
@@ -69,7 +75,7 @@ function Step1SetUp({ onStart }) {
         } catch (error) {
             setErrorText(error.response?.data?.message||"Could not complete the request. Please retry.")
             setLoading(false)
-        }
+        } finally {starting.current=false;}
     }
     return (
         <Motion.div

@@ -9,7 +9,14 @@ Use Node 22.13+ and a **test MongoDB replica set / Atlas test database**. MongoD
 1. Run `npm ci` in both `server` and `client`.
 2. Copy `.env.example` to `.env` in each. Configure a fresh JWT secret (at least 32 random characters), the Firebase project ID and public browser API key for the same project, and test DB/AI settings. For checkout testing only, use Razorpay test mode credentials. Never commit private secrets.
 3. Run `npm start` in `server` and `npm run dev` in `client`. The default API port is 6000; set VITE_SERVER_URL if you change it.
-4. Run `npm test` in `server`; `npm run lint` and `npm run build` in `client`. Tests use synthetic identities and payment fixtures, not live payments or real resumes.
+4. Run `npm test` in `server`; `npm run lint` and `npm run build` in `client`. Tests use synthetic identities and payment fixtures, not live payments or real resumes. Run browser voice tests with `node --test tests/interviewMic.test.mjs` inside `client`.
+
+## How the application is organised
+
+- `client/src/components/Step1SetUp.jsx` collects the role, experience and optional PDF analysis; `Step2Interview.jsx` narrates five generated questions, accepts speech or typed answers and advances automatically; `Step3Report.jsx` shows the completed report and PDF export.
+- `server/routes` maps REST endpoints; `server/controllers` validates requests and handles workflow; `server/models` defines MongoDB documents; `server/services` encapsulates Firebase verification, credit transactions, OpenRouter requests and rubric evaluation.
+- First verified sign-in grants 100 credits once; each interview costs 50. Repeat login preserves the actual balance. A setup attempt ID makes a retry within the same form session reuse the committed interview instead of charging again; the credit debit and interview creation run inside one MongoDB transaction. A concurrent retry may still incur question generation work before finding the committed session.
+- Voice recognition uses the browser Web Speech API, not custom voice recognition/ML. Compatible Chrome browsers can download an English speech pack on explicit request and recognize speech on-device; the free `/microphone-check.html` test requires no credits or login. Browser support and permissions vary, so typed answers remain available. The final answer transcript is sent to the interview backend and the AI evaluator.
 
 ## Security changes and deployment checklist
 

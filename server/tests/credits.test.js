@@ -39,3 +39,53 @@ test("owner demo grant is idempotent under repeated and concurrent attempts; pre
  user.credits=0;assert.equal(await grantOwnerDemoCredits({...identityInput,firebaseUid:"other"},users),null);assert.equal(user.credits,0);
  assert.throws(()=>grantOwnerDemoCredits({...identityInput,firebaseUid:""},users));
 });
+
+test("same owner and request ID debits once across concurrent/retried setup attempts",async()=>{
+ const {createInterviewWithCredits,interviewAttemptId}=await import("../services/interviewCredits.js");
+ const requestId="aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+ const id=interviewAttemptId(accountId,requestId);
+ assert.equal(id.length,24);
+ assert.equal(interviewAttemptId(accountId,requestId),id);
+ assert.notEqual(interviewAttemptId("other",requestId),id);
+ let credits=100,rows=new Map(),queue=Promise.resolve();
+ const user=()=>({_id:accountId,credits,name:"Owner"});
+ const users={
+  findById:()=>({session:async()=>user()}),
+  findOneAndUpdate:async(filter,update)=>{if(credits<filter.credits.$gte)return null;credits+=update.$inc.credits;return user()}
+ };
+ const interviews={
+  findOne:query=>({session:async()=>rows.get(query._id)??null}),
+  create:async([row])=>{assert.equal(rows.has(row._id),false);rows.set(row._id,row);return [row]}
+ };
+ // Serialize a transaction fixture to model MongoDB's same-document write conflict retry.
+ const transact=fn=>{const result=queue.then(()=>fn({}));queue=result.catch(()=>{});return result};
+ const deps={users,interviews,transact};
+ const first=()=>createInterviewWithCredits(accountId,{_id:id,questions:[]},deps);
+ const result=await Promise.all([first(),first(),first()]);
+ assert.equal(rows.size,1);assert.equal(credits,50);
+ assert.ok(result.every(r=>r.interview._id===id));
+ const newId=interviewAttemptId(accountId,"aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeef");
+ assert.ok(await createInterviewWithCredits(accountId,{_id:newId,questions:[]},deps));assert.equal(credits,0);
+ assert.equal((await first()).debited.credits,0);assert.equal(rows.size,2);
+});
+
+test("retry of committed interview returns safe question data even when credits have been spent",async()=>{
+ const {generateQuestion}=await import("../controllers/interview.controller.js");
+ const {interviewAttemptId}=await import("../services/interviewCredits.js");
+ const {default:User}=await import("../models/user.model.js");
+ const {default:Interview}=await import("../models/interview.model.js");
+ const requestId="aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+ const id=interviewAttemptId(accountId,requestId);
+ const oldUser=User.findById,oldInterview=Interview.findOne;
+ try{
+  User.findById=async value=>{assert.equal(value,accountId);return {name:"Owner",credits:0}};
+  Interview.findOne=async query=>{
+   assert.deepEqual(query,{_id:id,userId:accountId});
+   return {_id:id,status:"Incompleted",questions:[{question:"Question?",difficulty:"easy",timeLimit:60,_id:"q1",rubric:{private:true}}]};
+  };
+  const res=response();
+  await generateQuestion({userId:accountId,body:{role:"Developer",experience:"Fresher",mode:"Technical",requestId}},res);
+  assert.equal(res.code,200);assert.equal(res.body.interviewId,id);assert.equal(res.body.creditsLeft,0);
+  assert.deepEqual(Object.keys(res.body.questions[0]),["question","difficulty","timeLimit","_id"]);
+ }finally{User.findById=oldUser;Interview.findOne=oldInterview;}
+});

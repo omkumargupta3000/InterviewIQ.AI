@@ -6,6 +6,8 @@ import { FaArrowLeft } from 'react-icons/fa'
 function InterviewHistory() {
     const [interviews, setInterviews] = useState([])
     const navigate = useNavigate()
+    const [loading,setLoading]=useState(true);
+    const [errorText,setErrorText]=useState("");
 
     useEffect(() => {
         const getMyInterviews = async () => {
@@ -15,8 +17,8 @@ function InterviewHistory() {
                 setInterviews(result.data)
 
             } catch (error) {
-                console.log(error)
-            }
+                setErrorText(error.response?.data?.message||"Interview history could not be loaded. Please refresh or sign in again.");
+            } finally {setLoading(false);}
 
         }
 
@@ -46,7 +48,7 @@ function InterviewHistory() {
                 </div>
 
 
-                {interviews.length === 0 ?
+                {loading?<p className="text-gray-600">Loading interview history…</p>:errorText?<p role="alert" className="text-red-700">{errorText}</p>:interviews.length === 0 ?
                     <div className='bg-white p-10 rounded-2xl shadow text-center'>
                         <p className='text-gray-500'>
                             No interviews found. Start your first interview.
@@ -57,8 +59,8 @@ function InterviewHistory() {
                     :
 
                     <div className='grid gap-6'>
-                        {interviews.map((item, index) => (
-                            <div key={index}
+                        {interviews.map(item => (
+                            <div key={item._id}
                             onClick={()=>{if(item.status==="completed")navigate(`/report/${item._id}`)}}
                              className={`bg-white p-6 rounded-2xl shadow-md border border-gray-100 ${item.status==="completed"?"hover:shadow-xl transition-all duration-300 cursor-pointer":""}`}>
                                 <div className='flex flex-col md:flex-row md:items-center md:justify-between gap-4'>

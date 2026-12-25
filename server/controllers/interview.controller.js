@@ -1,4 +1,4 @@
-import {createInterviewWithCredits} from "../services/interviewCredits.js";
+import {createInterviewWithCredits,interviewAttemptId} from "../services/interviewCredits.js";
 import {validText,validList,parseQuestions,safeResumeText,ownedInterviewQuery} from "../services/interviewRules.js";
 import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
 import {buildRubrics,evaluateRubricAnswer,zeroRubricGrade} from "../services/rubricEvaluation.js";
@@ -70,11 +70,21 @@ Return strictly JSON:
 };
 
 
+function setupResponse(res,interview,user){
+  if(interview.status==="completed"||interview.questions.some(q=>q.feedback))return res.status(409).json({message:"This interview was already started. Start a new interview or view history."});
+  return res.json({
+    interviewId: interview._id,
+    creditsLeft:user.credits,
+    userName:user.name,
+    questions:interview.questions.map(q=>({question:q.question,difficulty:q.difficulty,timeLimit:q.timeLimit,_id:q._id}))
+  });
+}
 export const generateQuestion = async (req, res) => {
   try {
-    let { role, experience, mode, resumeText, projects, skills } = req.body
+    let { role, experience, mode, resumeText, projects, skills, requestId } = req.body
 
     if(!validText(role,120)||!validText(experience,200)||!["HR","Technical"].includes(mode)||!validText(resumeText??"",24000,true)||!validList(projects??[])||!validList(skills??[]))return res.status(400).json({message:"Invalid interview setup."});
+    if(requestId!==undefined&&(typeof requestId!=="string"||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(requestId)))return res.status(400).json({message:"Invalid interview attempt ID."});
     role=role.trim(); experience=experience.trim();
     const user = await User.findById(req.userId)
 
@@ -84,6 +94,11 @@ export const generateQuestion = async (req, res) => {
       });
     }
 
+    const attemptId=requestId?interviewAttemptId(req.userId,requestId):undefined;
+    if(attemptId){
+      const existing=await Interview.findOne(ownedInterviewQuery(attemptId,req.userId));
+      if(existing)return setupResponse(res,existing,user);
+    }
     if (user.credits < 50) {
       return res.status(400).json({
         message: "Not enough credits. Minimum 50 required."
@@ -168,15 +183,10 @@ Make questions based on the candidate’s role, experience,interviewMode, projec
     const rubrics=await buildRubrics(questionDrafts);
     const questions=questionDrafts.map((q,i)=>({...q,rubric:rubrics[i]}));
     // Generate before charging; debit and session creation then commit atomically.
-    const created=await createInterviewWithCredits(req.userId,{role,experience,mode,questions});
+    const created=await createInterviewWithCredits(req.userId,{...(attemptId?{_id:attemptId}:{}),role,experience,mode,questions});
     if(!created)return res.status(409).json({message:"Not enough credits."});
     const {interview,debited}=created;
-    res.json({
-      interviewId: interview._id,
-      creditsLeft: debited.credits,
-      userName: debited.name,
-      questions: interview.questions.map(q=>({question:q.question,difficulty:q.difficulty,timeLimit:q.timeLimit,_id:q._id}))
-    });
+    return setupResponse(res,interview,debited);
   } catch (error) {
     return res.status(502).json({message:"Interview could not be created. No credits were deducted if the transaction failed."})
   }
@@ -262,7 +272,7 @@ export const finishInterview = async (req,res) => {
       ? totalCorrectness / totalQuestions
       : 0;
 
-    if(interview.status!=="completed")await Interview.updateOne({...query,status:"Incompleted"},{$set:{finalScore,status:"completed"}});
+    if(interview.status!=="completed")await Interview.updateOne({...query,status:"Incompleted"},{$set:{finalScore:Number(finalScore.toFixed(1)),status:"completed"}});
 
     return res.status(200).json({
        finalScore: Number(finalScore.toFixed(1)),
@@ -283,7 +293,7 @@ export const getMyInterviews = async (req,res) => {
     .sort({ createdAt: -1 })
     .select("role experience mode finalScore status createdAt");
 
-    return res.status(200).json(interviews)
+    return res.status(200).json(interviews.map(interview=>({...interview.toObject(),finalScore:Number((interview.finalScore||0).toFixed(1))})))
 
   } catch (error) {
      return res.status(500).json({message:"History unavailable."})
@@ -326,7 +336,7 @@ export const getInterviewReport = async (req,res) => {
       : 0;
 
        return res.json({
-      finalScore: interview.finalScore,
+      finalScore: Number((interview.finalScore||0).toFixed(1)),
       confidence: Number(avgConfidence.toFixed(1)),
       communication: Number(avgCommunication.toFixed(1)),
       correctness: Number(avgCorrectness.toFixed(1)),
